@@ -407,15 +407,6 @@ if(typeof document !== 'undefined'){
     }).join('');
   }
 
-  function importText(text, label){
-    var owned = parseBoxInput(text);
-    if(!owned || !Object.keys(owned).length){
-      setStatus('取り込めませんでした。pad_box_raw.html の中身、ボックスコード、所持JSONのいずれかを入れてください。', true);
-      return;
-    }
-    applyBox(owned, label);
-  }
-
   /* ---------------- フレンド情報 ---------------- */
   var LS_FRIENDS = 'padteam_friends_v1';
   var friendsData = null;
@@ -466,7 +457,7 @@ if(typeof document !== 'undefined'){
       }).join('');
       html += '</div>';
     }
-    html += '<p class="note">相手のボックス全量は本人のセッションが必要なため、ここでは見られません。見えるのはフレンド情報（名前・ランク・最終ログイン・リーダー）までです。</p>';
+    html += '<p class="note">※相手のボックスは本人のセッションがないと見られません。</p>';
     d.innerHTML = html;
   }
   function renderFriendList(){
@@ -484,21 +475,6 @@ if(typeof document !== 'undefined'){
         showFriend(friendByPid(row.getAttribute('data-pid')));
       });
     });
-  }
-  function importPlayerText(text, label){
-    var st = el('friendStatus');
-    var parsed = parsePlayerData(text);
-    if(!parsed){
-      st.textContent = '取り込めませんでした。get_player_data のレスポンス（friends を含むJSON）を入れてください。';
-      st.className = 'status err';
-      return;
-    }
-    friendsData = parsed;
-    saveFriends();
-    st.textContent = label + '： フレンド ' + parsed.friends.length + '人を取り込みました' +
-      (parsed.ownPid ? '（自分の内部ID: ' + parsed.ownPid + '）' : '');
-    st.className = 'status';
-    renderFriendList();
   }
   function doIdConvert(){
     var v = el('idInput').value.trim();
@@ -537,37 +513,34 @@ if(typeof document !== 'undefined'){
   }
 
   document.addEventListener('DOMContentLoaded', function(){
-    setStatus('マスターデータ読み込み中…', false);
+    setStatus('読み込み中…', false);
     fetch('data/cards.json').then(function(r){ return r.json(); }).then(function(data){
       master = buildMaster(data);
-      var saved = loadSavedBox();
-      if(saved && Object.keys(saved).length){
-        applyBox(saved, '保存済みボックス');
-      } else {
-        setStatus('ボックス未取り込み。上の手順で取り込んでください。', false);
-      }
+      fetch('data/box.json').then(function(r){
+        if(!r.ok) throw new Error('nf');
+        return r.json();
+      }).then(function(bj){
+        applyBox(bj.owned || bj, 'ボックス（' + (bj.fetchedAt || '') + ' 取得）');
+      }).catch(function(){
+        var saved = loadSavedBox();
+        if(saved && Object.keys(saved).length) applyBox(saved, '保存済みボックス');
+        else setStatus('ボックスデータがまだありません。', true);
+      });
+      fetch('data/friends.json').then(function(r){
+        if(!r.ok) throw new Error('nf');
+        return r.json();
+      }).then(function(fj){
+        friendsData = {ownPid: fj.ownPid, friends: fj.friends};
+        el('friendStatus').textContent = 'フレンド情報は ' + (fj.fetchedAt || '') + ' 取得分です';
+        renderFriendList();
+      }).catch(function(){
+        friendsData = loadSavedFriends();
+        if(friendsData) renderFriendList();
+      });
     }).catch(function(){
       setStatus('マスターデータの読み込みに失敗しました。通信環境を確認してください。', true);
     });
 
-    el('btnFile').addEventListener('click', function(){ el('fileInput').click(); });
-    el('fileInput').addEventListener('change', function(ev){
-      var f = ev.target.files[0];
-      if(!f) return;
-      var reader = new FileReader();
-      reader.onload = function(){ importText(String(reader.result), f.name); };
-      reader.readAsText(f);
-    });
-    el('btnPaste').addEventListener('click', function(){
-      importText(el('pasteBox').value, '貼り付け');
-    });
-    el('btnClear').addEventListener('click', function(){
-      try { localStorage.removeItem(LS_KEY); } catch(e) {}
-      box = null;
-      el('leaderSection').classList.add('hidden');
-      el('tplSection').classList.add('hidden');
-      setStatus('ボックスを消しました。', false);
-    });
     function doSearch(){
       if(!master) return;
       var q = el('searchInput').value.trim();
@@ -584,30 +557,8 @@ if(typeof document !== 'undefined'){
     el('btnSearch').addEventListener('click', doSearch);
     el('searchInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doSearch(); });
 
-    friendsData = loadSavedFriends();
-    if(friendsData) renderFriendList();
     el('btnIdConvert').addEventListener('click', doIdConvert);
     el('idInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doIdConvert(); });
-    el('btnFriendFile').addEventListener('click', function(){ el('friendFileInput').click(); });
-    el('friendFileInput').addEventListener('change', function(ev){
-      var f = ev.target.files[0];
-      if(!f) return;
-      var reader = new FileReader();
-      reader.onload = function(){ importPlayerText(String(reader.result), f.name); };
-      reader.readAsText(f);
-    });
-    el('btnFriendPaste').addEventListener('click', function(){
-      importPlayerText(el('pastePlayer').value, '貼り付け');
-    });
-    el('btnFriendClear').addEventListener('click', function(){
-      try { localStorage.removeItem(LS_FRIENDS); } catch(e) {}
-      friendsData = null;
-      el('friendList').innerHTML = '';
-      el('friendDetail').innerHTML = '';
-      var st = el('friendStatus');
-      st.textContent = 'フレンド情報を消しました。';
-      st.className = 'status';
-    });
     el('btnFriendSearch').addEventListener('click', doFriendSearch);
     el('friendSearchInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doFriendSearch(); });
   });

@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>パズドラ テンプレ自動編成</title>
+<title>パズドラ ボックス＆フレンド</title>
 <style>
   :root{
     --bg:#101014; --card:#1b1b22; --card2:#23232c; --line:#33333f;
     --text:#f2f2f5; --sub:#a7a7b5; --accent:#4f8ff7;
     --ok:#3fb96f; --ng:#e5484d; --sub2:#e8a13a;
-    --fire:#e5484d; --water:#3e8fdd; --wood:#46a758; --light:#d9a92c; --dark:#8e6cc8; --none:#888;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   body{margin:0; background:var(--bg); color:var(--text);
@@ -22,18 +21,14 @@
   .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
   button{background:var(--accent); color:#fff; border:0; border-radius:10px;
     padding:9px 14px; font-size:13.5px; font-weight:600; cursor:pointer}
-  button.ghost{background:var(--card2); color:var(--text); border:1px solid var(--line)}
   button:active{opacity:.75}
-  textarea{width:100%; min-height:64px; background:#e9e9f2; color:#111; border:0; border-radius:10px;
-    padding:9px; font-size:12px; margin:8px 0}
-  input[type=search]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:0; border-radius:10px; padding:9px; font-size:14px}
-  input[type=text]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:0; border-radius:10px; padding:9px; font-size:14px}
-  .frow{padding:8px 4px; border-top:1px solid var(--line); cursor:pointer; font-size:13.5px}
-  .frow:active{opacity:.7}
-  .status{font-size:13px; color:var(--ok); min-height:18px; margin-top:7px}
+  input[type=search],input[type=text]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:0; border-radius:10px; padding:9px; font-size:14px}
+  .status{font-size:13px; color:var(--ok); min-height:18px}
   .status.err{color:var(--ng)}
-  .howto{color:var(--sub); font-size:12px; line-height:1.6; margin:8px 0 0}
-  .howto b{color:var(--text)}
+  .can{list-style:none; padding:0; margin:0; font-size:13.5px; line-height:1.95}
+  .can .ok{color:var(--ok); font-weight:700}
+  .can .ng{color:var(--ng); font-weight:700}
+  .can .why{color:var(--sub); font-size:12px}
   .tpl{border-top:1px solid var(--line); padding:11px 0 4px}
   .tpl:first-of-type{border-top:0}
   .tpl-head{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
@@ -65,67 +60,55 @@
   .searchres{margin-top:8px; font-size:13px; line-height:1.7}
   .muted{color:var(--sub); font-size:12px}
   .teamlabel{font-size:11.5px; color:var(--sub); font-weight:700; margin:9px 0 5px}
+  .frow{padding:8px 4px; border-top:1px solid var(--line); cursor:pointer; font-size:13.5px}
+  .frow:active{opacity:.7}
 </style>
 </head>
 <body>
-<h1>パズドラ テンプレ自動編成</h1>
-<p class="lead">GameWith最強テンプレ（2026-11時点）と手持ちボックスを照合して、組める度・不足・代用・自動編成を表示します。ボックスはこの端末の中だけに保存されます。</p>
+<h1>パズドラ ボックス＆フレンド</h1>
+<p class="lead">開くだけでOK。データは Muse がゲームにログインして取得し、ここに載せています。取り込み作業はありません。</p>
 
 <section>
-  <h2>ボックス取り込み</h2>
-  <div class="row">
-    <button id="btnFile" class="ghost">ファイルを選ぶ（HTML / JSON）</button>
-    <input type="file" id="fileInput" accept=".html,.json,.txt" class="hidden">
-    <button id="btnClear" class="ghost">ボックスを消す</button>
-  </div>
-  <textarea id="pasteBox" placeholder="ここに貼り付けでも取り込めます： pad_box_raw.html の中身 / ボックスコード / 所持JSON"></textarea>
-  <div class="row"><button id="btnPaste">貼り付けを取り込む</button></div>
-  <div class="status" id="boxStatus"></div>
-  <p class="howto">
-    手順： ①Pythonistaの <b>pad_team.py</b> を実行すると、ボックスコードがクリップボードに入ります（pad_box_code.txt にも保存）。
-    ②このページの貼り付け欄に貼って「貼り付けを取り込む」。
-    ファイルの場合は pad_box_raw.html を選んでも同じです。<br>
-    ※ ゲームのURLを直接読みに行く方式は、ブラウザの同一オリジン制限で padsv 側が許可していないため使えません（ページ自体に許可ヘッダがありません）。なので端末内で取得したデータを渡す形にしています。
-  </p>
+  <h2>できること・できないこと</h2>
+  <ul class="can">
+    <li><span class="ok">✓</span> 自分のボックス全量を見る</li>
+    <li><span class="ok">✓</span> テンプレ判定・代用・自動編成（自分のボックスで）</li>
+    <li><span class="ok">✓</span> フレンドの名前・ランク・リーダーを見る</li>
+    <li><span class="ok">✓</span> 内部ID ⇔ フレンドID の変換 <span class="why">（計算だけなので誰のIDでも変換できます）</span></li>
+    <li><span class="ng">✗</span> 他人のボックスを見る <span class="why">（本人のセッションが必要。IDだけでは発行できない仕組みです）</span></li>
+    <li><span class="ng">✗</span> フレンド情報の自動更新 <span class="why">（取得経路が限られるため、下の取得時点の情報を表示します）</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2>自分のボックス</h2>
+  <div class="status" id="boxStatus">読み込み中…</div>
+  <p class="note">新しくしたいときは Muse に「ボックス更新して」と言うだけ。ゲームを開く必要はありません。</p>
 </section>
 
 <section id="leaderSection" class="hidden">
-  <h2>所持している環境リーダー</h2>
+  <h2>環境リーダー（所持分）</h2>
   <div class="leaders" id="leaderList"></div>
 </section>
 
 <section id="tplSection" class="hidden">
   <h2>テンプレ判定・自動編成</h2>
   <div id="tplList"></div>
-  <p class="note">代用は「同シリーズ → 同属性」の優先で手持ちから自動選出しています（レア度が高い順）。スキル内容までは見ていない仮の代用です。Fはフレンド枠で所持不要です。</p>
+  <p class="note">代用は「同シリーズ → 同属性」の優先で手持ちから自動選出（レア度が高い順）。スキル内容までは見ていない仮の代用です。Fはフレンド枠で所持不要です。</p>
 </section>
 
 <section>
-  <h2>ID変換（内部ID ⇔ フレンドID）</h2>
-  <div class="row"><input type="text" id="idInput" inputmode="numeric" placeholder="9桁のIDを入力"><button id="btnIdConvert">変換</button></div>
-  <div class="searchres" id="idResult"></div>
-  <p class="howto">フレンドIDは、内部IDの桁を決まった順に並べ替えたものです（実データ2件で検証済み）。9桁を入れると両方向の変換を表示します。フレンド情報取り込み済みなら、相手の詳細も下に出ます。</p>
-</section>
-
-<section>
-  <h2>フレンド情報</h2>
-  <div class="row">
-    <button id="btnFriendFile" class="ghost">ファイルを選ぶ（プレイヤーデータ）</button>
-    <input type="file" id="friendFileInput" accept=".txt,.json" class="hidden">
-    <button id="btnFriendClear" class="ghost">フレンド情報を消す</button>
-  </div>
-  <textarea id="pastePlayer" placeholder="ここに貼り付けでも取り込めます： get_player_data のレスポンス"></textarea>
-  <div class="row"><button id="btnFriendPaste">貼り付けを取り込む</button></div>
+  <h2>フレンド</h2>
   <div class="status" id="friendStatus"></div>
-  <p class="howto">
-    手順： 通信キャプチャで <b>get_player_data</b> のレスポンスを書き出して取り込んでください（login の応答と連結したファイルでもOK）。
-    フレンドの名前・ランク・リーダーと、自分の内部IDを読み取ります。保存はこの端末の中だけです。<br>
-    ※ 相手のボックス全量は本人のセッション（sid）がないと開けない仕組みのため、ここで見られるのはフレンド情報の範囲（名前・ランク・最終ログイン・リーダー）までです。
-    テンプレ判定・代用・自動編成は、上のボックス取り込み（自分のボックス）に対して動きます。
-  </p>
-  <div class="row"><input type="text" id="friendSearchInput" inputmode="numeric" placeholder="フレンドID / 内部ID / 名前で検索"><button id="btnFriendSearch">表示</button></div>
+  <div class="row" style="margin-top:8px"><input type="text" id="friendSearchInput" inputmode="numeric" placeholder="フレンドID / 内部ID / 名前で検索"><button id="btnFriendSearch">表示</button></div>
   <div id="friendDetail"></div>
   <div id="friendList"></div>
+</section>
+
+<section>
+  <h2>ID変換</h2>
+  <div class="row"><input type="text" id="idInput" inputmode="numeric" placeholder="9桁のIDを入力"><button id="btnIdConvert">変換</button></div>
+  <div class="searchres" id="idResult"></div>
 </section>
 
 <section>
