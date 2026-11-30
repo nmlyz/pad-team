@@ -27,6 +27,9 @@
   textarea{width:100%; min-height:64px; background:#e9e9f2; color:#111; border:0; border-radius:10px;
     padding:9px; font-size:12px; margin:8px 0}
   input[type=search]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:0; border-radius:10px; padding:9px; font-size:14px}
+  input[type=text]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:0; border-radius:10px; padding:9px; font-size:14px}
+  .frow{padding:8px 4px; border-top:1px solid var(--line); cursor:pointer; font-size:13.5px}
+  .frow:active{opacity:.7}
   .status{font-size:13px; color:var(--ok); min-height:18px; margin-top:7px}
   .status.err{color:var(--ng)}
   .howto{color:var(--sub); font-size:12px; line-height:1.6; margin:8px 0 0}
@@ -95,6 +98,34 @@
   <h2>テンプレ判定・自動編成</h2>
   <div id="tplList"></div>
   <p class="note">代用は「同シリーズ → 同属性」の優先で手持ちから自動選出しています（レア度が高い順）。スキル内容までは見ていない仮の代用です。Fはフレンド枠で所持不要です。</p>
+</section>
+
+<section>
+  <h2>ID変換（内部ID ⇔ フレンドID）</h2>
+  <div class="row"><input type="text" id="idInput" inputmode="numeric" placeholder="9桁のIDを入力"><button id="btnIdConvert">変換</button></div>
+  <div class="searchres" id="idResult"></div>
+  <p class="howto">フレンドIDは、内部IDの桁を決まった順に並べ替えたものです（実データ2件で検証済み）。9桁を入れると両方向の変換を表示します。フレンド情報取り込み済みなら、相手の詳細も下に出ます。</p>
+</section>
+
+<section>
+  <h2>フレンド情報</h2>
+  <div class="row">
+    <button id="btnFriendFile" class="ghost">ファイルを選ぶ（プレイヤーデータ）</button>
+    <input type="file" id="friendFileInput" accept=".txt,.json" class="hidden">
+    <button id="btnFriendClear" class="ghost">フレンド情報を消す</button>
+  </div>
+  <textarea id="pastePlayer" placeholder="ここに貼り付けでも取り込めます： get_player_data のレスポンス"></textarea>
+  <div class="row"><button id="btnFriendPaste">貼り付けを取り込む</button></div>
+  <div class="status" id="friendStatus"></div>
+  <p class="howto">
+    手順： 通信キャプチャで <b>get_player_data</b> のレスポンスを書き出して取り込んでください（login の応答と連結したファイルでもOK）。
+    フレンドの名前・ランク・リーダーと、自分の内部IDを読み取ります。保存はこの端末の中だけです。<br>
+    ※ 相手のボックス全量は本人のセッション（sid）がないと開けない仕組みのため、ここで見られるのはフレンド情報の範囲（名前・ランク・最終ログイン・リーダー）までです。
+    テンプレ判定・代用・自動編成は、上のボックス取り込み（自分のボックス）に対して動きます。
+  </p>
+  <div class="row"><input type="text" id="friendSearchInput" inputmode="numeric" placeholder="フレンドID / 内部ID / 名前で検索"><button id="btnFriendSearch">表示</button></div>
+  <div id="friendDetail"></div>
+  <div id="friendList"></div>
 </section>
 
 <section>

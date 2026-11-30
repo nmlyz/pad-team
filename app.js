@@ -228,10 +228,90 @@ function parseBoxInput(text){
   return null;
 }
 
+/* ID変換: フレンドIDは内部IDの桁並べ替え (実データ2ペアで検証済み) */
+var ID_PERM = [0, 4, 8, 5, 2, 7, 1, 3, 6];
+function isIdStr(s){ return /^[0-9]{9}$/.test(String(s || '')); }
+function toFriendId(pid){
+  if(!isIdStr(pid)) return null;
+  var s = String(pid), out = '';
+  for(var i=0;i<9;i++) out += s[ID_PERM[i]];
+  return out;
+}
+function toPid(fr){
+  if(!isIdStr(fr)) return null;
+  var s = String(fr), out = ['','','','','','','','',''];
+  for(var i=0;i<9;i++) out[ID_PERM[i]] = s[i];
+  return out.join('');
+}
+
+/* 連結JSON (login応答 + get_player_data応答など) を分割してパース */
+function splitJsonObjects(text){
+  var objs = [], depth = 0, start = -1, inStr = false, escCh = false;
+  for(var i=0;i<text.length;i++){
+    var c = text[i];
+    if(inStr){
+      if(escCh) escCh = false;
+      else if(c === '\\') escCh = true;
+      else if(c === '"') inStr = false;
+      continue;
+    }
+    if(c === '"'){ if(depth > 0) inStr = true; continue; }
+    if(c === '{'){ if(depth === 0) start = i; depth++; }
+    else if(c === '}'){
+      depth--;
+      if(depth === 0 && start >= 0){
+        try { objs.push(JSON.parse(text.slice(start, i + 1))); } catch(e) {}
+        start = -1;
+      }
+    }
+  }
+  return objs;
+}
+
+/* get_player_data の friends 要素を構造化する
+   entry: [?, pid, 名前, ランク, ?, 最終ログイン(YYMMDDHHMMSS), ...,
+           以後15要素ごとに (リーダー8要素 + アシスト7要素) x4 ] */
+function parseFriendEntry(e){
+  if(!Array.isArray(e) || e.length < 12) return null;
+  var leaders = [];
+  for(var k=0;k<4;k++){
+    var base = 12 + k * 15;
+    var no = e[base];
+    if(!(no > 0)) continue;
+    var aNo = e[base + 8];
+    leaders.push({no:no, lv:e[base + 1],
+                  assistNo:(aNo > 0 ? aNo : null),
+                  assistLv:(aNo > 0 ? e[base + 10] : null)});
+  }
+  return {pid:e[1], name:e[2], rank:e[3], lastLogin:e[5], leaders:leaders};
+}
+
+function parsePlayerData(text){
+  if(!text) return null;
+  var objs = splitJsonObjects(text), ownPid = null, friends = null;
+  objs.forEach(function(o){
+    if(o && o.id && o.sid) ownPid = String(o.id);
+    if(o && Array.isArray(o.friends)){
+      friends = o.friends.map(parseFriendEntry).filter(function(f){ return !!(f && f.pid); });
+    }
+  });
+  if(!friends) return null;
+  return {ownPid:ownPid, friends:friends};
+}
+
+function formatLastLogin(s){
+  if(!s || String(s).length < 12) return '';
+  var t = String(s);
+  return '20' + t.slice(0,2) + '/' + t.slice(2,4) + '/' + t.slice(4,6) +
+         ' ' + t.slice(6,8) + ':' + t.slice(8,10);
+}
+
 if(typeof module !== 'undefined' && module.exports){
   module.exports = {normalize:normalize, buildMaster:buildMaster, buildBox:buildBox,
     findOwned:findOwned, findMaster:findMaster, judge:judge, buildAutoTeam:buildAutoTeam,
-    parseBoxInput:parseBoxInput, TEMPLATES:TEMPLATES, LEADER_TIERS:LEADER_TIERS};
+    parseBoxInput:parseBoxInput, TEMPLATES:TEMPLATES, LEADER_TIERS:LEADER_TIERS,
+    toFriendId:toFriendId, toPid:toPid, isIdStr:isIdStr,
+    parsePlayerData:parsePlayerData, formatLastLogin:formatLastLogin, ID_PERM:ID_PERM};
 }
 
 /* ---------------- UI部 (ブラウザのみ) ---------------- */
@@ -336,6 +416,126 @@ if(typeof document !== 'undefined'){
     applyBox(owned, label);
   }
 
+  /* ---------------- フレンド情報 ---------------- */
+  var LS_FRIENDS = 'padteam_friends_v1';
+  var friendsData = null;
+
+  function saveFriends(){
+    try { localStorage.setItem(LS_FRIENDS, JSON.stringify(friendsData)); } catch(e) {}
+  }
+  function loadSavedFriends(){
+    try {
+      var t = localStorage.getItem(LS_FRIENDS);
+      return t ? JSON.parse(t) : null;
+    } catch(e) { return null; }
+  }
+  function friendByPid(pid){
+    if(!friendsData) return null;
+    var found = null;
+    friendsData.friends.forEach(function(f){
+      if(String(f.pid) === String(pid)) found = f;
+    });
+    return found;
+  }
+  function monsterLabel(no, lv){
+    var info = master ? master.byId.get(no) : null;
+    return (info ? info.name : ('No.' + no)) + (lv ? ' Lv' + lv : '');
+  }
+  function showFriend(f){
+    var d = el('friendDetail');
+    if(!f){
+      d.innerHTML = '<span class="muted">フレンド一覧に見つかりませんでした</span>';
+      return;
+    }
+    var html = '<p class="note"><b>' + esc(f.name) + '</b>（ランク ' + f.rank + '）<br>' +
+      'フレンドID: <b>' + (toFriendId(String(f.pid)) || '-') + '</b> / 内部ID: ' + f.pid + '<br>' +
+      '最終ログイン: ' + esc(formatLastLogin(f.lastLogin)) + '</p>';
+    if(f.leaders && f.leaders.length){
+      html += '<div class="teamlabel">リーダー（フレンド情報で見える範囲）</div><div class="members">';
+      html += f.leaders.map(function(L, i){
+        var info = master ? master.byId.get(L.no) : null;
+        var tag = '';
+        if(info){
+          LEADER_TIERS.forEach(function(t){
+            if(normalize(t) === normalize(info.name)) tag = '環境リーダー';
+          });
+        }
+        var label = monsterLabel(L.no, L.lv) +
+          (L.assistNo ? '（アシスト: ' + monsterLabel(L.assistNo, L.assistLv) + '）' : '');
+        return chipHtml({name:label, attr:info ? info.attr : 7}, tag, 'own', 'L' + (i + 1));
+      }).join('');
+      html += '</div>';
+    }
+    html += '<p class="note">相手のボックス全量は本人のセッションが必要なため、ここでは見られません。見えるのはフレンド情報（名前・ランク・最終ログイン・リーダー）までです。</p>';
+    d.innerHTML = html;
+  }
+  function renderFriendList(){
+    var wrap = el('friendList');
+    if(!wrap) return;
+    if(!friendsData){ wrap.innerHTML = ''; return; }
+    var fs = friendsData.friends.slice().sort(function(a, b){ return b.rank - a.rank; });
+    wrap.innerHTML = '<div class="teamlabel">フレンド ' + fs.length + '人（ランク順・タップで詳細）</div>' +
+      fs.map(function(f){
+        return '<div class="frow" data-pid="' + f.pid + '"><b>' + esc(f.name) + '</b>' +
+          '<span class="muted"> ランク' + f.rank + ' / ID ' + (toFriendId(String(f.pid)) || '') + '</span></div>';
+      }).join('');
+    Array.prototype.forEach.call(wrap.querySelectorAll('.frow'), function(row){
+      row.addEventListener('click', function(){
+        showFriend(friendByPid(row.getAttribute('data-pid')));
+      });
+    });
+  }
+  function importPlayerText(text, label){
+    var st = el('friendStatus');
+    var parsed = parsePlayerData(text);
+    if(!parsed){
+      st.textContent = '取り込めませんでした。get_player_data のレスポンス（friends を含むJSON）を入れてください。';
+      st.className = 'status err';
+      return;
+    }
+    friendsData = parsed;
+    saveFriends();
+    st.textContent = label + '： フレンド ' + parsed.friends.length + '人を取り込みました' +
+      (parsed.ownPid ? '（自分の内部ID: ' + parsed.ownPid + '）' : '');
+    st.className = 'status';
+    renderFriendList();
+  }
+  function doIdConvert(){
+    var v = el('idInput').value.trim();
+    var out = el('idResult');
+    if(!isIdStr(v)){
+      out.innerHTML = '<span class="muted">9桁の数字を入れてください</span>';
+      return;
+    }
+    var html = '内部ID <b>' + v + '</b> → フレンドID <b>' + toFriendId(v) + '</b><br>' +
+               'フレンドID <b>' + v + '</b> → 内部ID <b>' + toPid(v) + '</b>';
+    if(friendsData && friendsData.ownPid &&
+       (v === friendsData.ownPid || v === toFriendId(friendsData.ownPid))){
+      html += '<br>これはあなた本人のIDです（ボックスは上の取り込み分が使えます）。';
+    } else if(friendsData){
+      var f = friendByPid(toPid(v));
+      if(f) html += '<br>フレンドIDの相手は「' + esc(f.name) + '」（ランク' + f.rank + '）。下のフレンド情報に詳細が出ます。';
+    }
+    out.innerHTML = html;
+    var f2 = friendsData ? (friendByPid(toPid(v)) || friendByPid(v)) : null;
+    if(f2) showFriend(f2);
+  }
+  function doFriendSearch(){
+    var v = el('friendSearchInput').value.trim();
+    if(!friendsData){
+      el('friendDetail').innerHTML = '<span class="muted">先にプレイヤーデータを取り込んでください</span>';
+      return;
+    }
+    var f = null;
+    if(isIdStr(v)) f = friendByPid(toPid(v)) || friendByPid(v);
+    if(!f && v){
+      friendsData.friends.forEach(function(x){
+        if(!f && x.name && x.name.indexOf(v) >= 0) f = x;
+      });
+    }
+    showFriend(f);
+  }
+
   document.addEventListener('DOMContentLoaded', function(){
     setStatus('マスターデータ読み込み中…', false);
     fetch('data/cards.json').then(function(r){ return r.json(); }).then(function(data){
@@ -383,5 +583,32 @@ if(typeof document !== 'undefined'){
     }
     el('btnSearch').addEventListener('click', doSearch);
     el('searchInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doSearch(); });
+
+    friendsData = loadSavedFriends();
+    if(friendsData) renderFriendList();
+    el('btnIdConvert').addEventListener('click', doIdConvert);
+    el('idInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doIdConvert(); });
+    el('btnFriendFile').addEventListener('click', function(){ el('friendFileInput').click(); });
+    el('friendFileInput').addEventListener('change', function(ev){
+      var f = ev.target.files[0];
+      if(!f) return;
+      var reader = new FileReader();
+      reader.onload = function(){ importPlayerText(String(reader.result), f.name); };
+      reader.readAsText(f);
+    });
+    el('btnFriendPaste').addEventListener('click', function(){
+      importPlayerText(el('pastePlayer').value, '貼り付け');
+    });
+    el('btnFriendClear').addEventListener('click', function(){
+      try { localStorage.removeItem(LS_FRIENDS); } catch(e) {}
+      friendsData = null;
+      el('friendList').innerHTML = '';
+      el('friendDetail').innerHTML = '';
+      var st = el('friendStatus');
+      st.textContent = 'フレンド情報を消しました。';
+      st.className = 'status';
+    });
+    el('btnFriendSearch').addEventListener('click', doFriendSearch);
+    el('friendSearchInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doFriendSearch(); });
   });
 }
