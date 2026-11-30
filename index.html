@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>パズドラ テンプレ自動編成</title>
+<style>
+  :root{
+    --bg:#101014; --card:#1b1b22; --card2:#23232c; --line:#33333f;
+    --text:#f2f2f5; --sub:#a7a7b5; --accent:#4f8ff7;
+    --ok:#3fb96f; --ng:#e5484d; --sub2:#e8a13a;
+    --fire:#e5484d; --water:#3e8fdd; --wood:#46a758; --light:#d9a92c; --dark:#8e6cc8; --none:#888;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    padding:14px 12px 40px; max-width:760px; margin:0 auto;}
+  h1{font-size:19px; margin:2px 0 4px}
+  .lead{color:var(--sub); font-size:12.5px; line-height:1.55; margin:0 0 12px}
+  section{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:13px 13px 11px; margin:0 0 12px}
+  section h2{font-size:14.5px; margin:0 0 9px}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  button{background:var(--accent); color:#fff; border:0; border-radius:10px;
+    padding:9px 14px; font-size:13.5px; font-weight:600; cursor:pointer}
+  button.ghost{background:var(--card2); color:var(--text); border:1px solid var(--line)}
+  button:active{opacity:.75}
+  textarea{width:100%; min-height:64px; background:#e9e9f2; color:#111; border:0; border-radius:10px;
+    padding:9px; font-size:12px; margin:8px 0}
+  input[type=search]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:0; border-radius:10px; padding:9px; font-size:14px}
+  .status{font-size:13px; color:var(--ok); min-height:18px; margin-top:7px}
+  .status.err{color:var(--ng)}
+  .howto{color:var(--sub); font-size:12px; line-height:1.6; margin:8px 0 0}
+  .howto b{color:var(--text)}
+  .tpl{border-top:1px solid var(--line); padding:11px 0 4px}
+  .tpl:first-of-type{border-top:0}
+  .tpl-head{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .rank{font-weight:800; font-size:12px; padding:2.5px 8px; border-radius:999px; background:#3a3a28; color:#ffd94d; border:1px solid #6b642f}
+  .rank.ss{background:#2c2f3a; color:#cfd8ea; border-color:#4a5064}
+  .tpl-name{font-weight:700; font-size:15px}
+  .score{margin-left:auto; font-weight:800; font-size:15px}
+  .score.full{color:var(--ok)}
+  .bar{height:6px; background:var(--card2); border-radius:99px; margin:8px 0 9px; overflow:hidden}
+  .bar>i{display:block; height:100%; background:var(--accent); border-radius:99px}
+  .bar>i.full{background:var(--ok)}
+  .members{display:flex; flex-wrap:wrap; gap:6px}
+  .chip{display:inline-flex; align-items:center; gap:5px; background:var(--card2); border:1px solid var(--line);
+    border-radius:999px; padding:4px 9px 4px 6px; font-size:12.5px; line-height:1.3}
+  .chip .dot{width:9px; height:9px; border-radius:50%; flex:none}
+  .chip.own{border-color:#2c5c40}
+  .chip.miss{opacity:.62; border-style:dashed}
+  .chip.subst{border-color:#7a5a22}
+  .chip .tag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#33333f; color:var(--sub)}
+  .chip.own .tag{background:#1f4030; color:#7fe0a8}
+  .chip.miss .tag{background:#4a2226; color:#ff9d9d}
+  .chip.subst .tag{background:#4d3a14; color:#ffcf7a}
+  .chip .slot{font-size:10px; color:var(--sub); font-weight:700}
+  .note{color:var(--sub); font-size:12px; line-height:1.6; margin:7px 0 2px}
+  .note b{color:var(--text)}
+  .warn{color:var(--ng); font-weight:700}
+  .leaders{display:flex; flex-wrap:wrap; gap:6px}
+  .hidden{display:none}
+  .searchres{margin-top:8px; font-size:13px; line-height:1.7}
+  .muted{color:var(--sub); font-size:12px}
+  .teamlabel{font-size:11.5px; color:var(--sub); font-weight:700; margin:9px 0 5px}
+</style>
+</head>
+<body>
+<h1>パズドラ テンプレ自動編成</h1>
+<p class="lead">GameWith最強テンプレ（2026-11時点）と手持ちボックスを照合して、組める度・不足・代用・自動編成を表示します。ボックスはこの端末の中だけに保存されます。</p>
+
+<section>
+  <h2>ボックス取り込み</h2>
+  <div class="row">
+    <button id="btnFile" class="ghost">ファイルを選ぶ（HTML / JSON）</button>
+    <input type="file" id="fileInput" accept=".html,.json,.txt" class="hidden">
+    <button id="btnClear" class="ghost">ボックスを消す</button>
+  </div>
+  <textarea id="pasteBox" placeholder="ここに貼り付けでも取り込めます： pad_box_raw.html の中身 / ボックスコード / 所持JSON"></textarea>
+  <div class="row"><button id="btnPaste">貼り付けを取り込む</button></div>
+  <div class="status" id="boxStatus"></div>
+  <p class="howto">
+    手順： ①Pythonistaの <b>pad_team.py</b> を実行すると、ボックスコードがクリップボードに入ります（pad_box_code.txt にも保存）。
+    ②このページの貼り付け欄に貼って「貼り付けを取り込む」。
+    ファイルの場合は pad_box_raw.html を選んでも同じです。<br>
+    ※ ゲームのURLを直接読みに行く方式は、ブラウザの同一オリジン制限で padsv 側が許可していないため使えません（ページ自体に許可ヘッダがありません）。なので端末内で取得したデータを渡す形にしています。
+  </p>
+</section>
+
+<section id="leaderSection" class="hidden">
+  <h2>所持している環境リーダー</h2>
+  <div class="leaders" id="leaderList"></div>
+</section>
+
+<section id="tplSection" class="hidden">
+  <h2>テンプレ判定・自動編成</h2>
+  <div id="tplList"></div>
+  <p class="note">代用は「同シリーズ → 同属性」の優先で手持ちから自動選出しています（レア度が高い順）。スキル内容までは見ていない仮の代用です。Fはフレンド枠で所持不要です。</p>
+</section>
+
+<section>
+  <h2>モンスター検索</h2>
+  <div class="row"><input type="search" id="searchInput" placeholder="名前で検索（例：マグナード）"><button id="btnSearch">検索</button></div>
+  <div class="searchres" id="searchResult"></div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
