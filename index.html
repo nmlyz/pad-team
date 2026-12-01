@@ -84,6 +84,9 @@
   .arow .atag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#eeeeee; color:var(--sub); margin-left:auto; flex:none}
   .arow .atag.ok{background:#e2f5ea; color:var(--ok)}
   .arow .atag.ng{background:#fdecea; color:var(--ng)}
+  .arow .atag.mid{background:#fdf3dd; color:var(--sub2)}
+  .ftag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#e8eefc; color:var(--accent); flex:none}
+  .latrow{font-size:11px; color:var(--accent); font-weight:700; margin-top:4px}
   .acand{display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid var(--line); border-radius:99px; padding:2px 8px 2px 3px; font-size:11px; color:var(--text)}
   .acand .icon{width:18px; height:18px}
   .sarow{font-size:11px; color:var(--sub2); font-weight:700; margin-top:6px}
@@ -133,7 +136,8 @@
 <section>
   <h2>自分のボックス</h2>
   <div class="status" id="boxStatus">読み込み中…</div>
-  <p class="note pad">新しくしたいときは Muse に「ボックス更新して」と言うだけ。ゲームを開く必要はありません。</p>
+  <div class="row pad" style="margin-top:8px"><button id="btnRefresh">データを更新</button><span class="muted" id="refreshNote"></span></div>
+  <p class="note pad">このボタンは、サイトに載っている最新データを読み直します。ボックス自体の取り直しは Muse に「ボックス更新して」と言うだけ。ゲームを開く必要はありません。</p>
 </section>
 
 <section id="leaderSection" class="hidden">
@@ -144,7 +148,7 @@
 <section id="tplSection" class="hidden">
   <h2>テンプレ判定・自動編成</h2>
   <div id="tplList"></div>
-  <p class="note pad">代用・アシスト・超覚醒は GameWith のテンプレ記事に載っているものを優先表示し、代用には出典（どのサイトの記事か）を明記します。Game8の編成サブ（別ビルド）も併記します。記事に代用候補がない枠だけ、「同シリーズ → 同属性」で手持ちから自動選出します。アシストが不足のときは、指定アシストと覚醒の重なりが多い手持ちを代用候補として出します。Fはフレンド枠で所持不要です。</p>
+  <p class="note pad">代用・アシスト・超覚醒・潜在覚醒・覚醒バッジは GameWith のテンプレ記事に載っているものを優先表示し、代用には出典（どのサイトの記事か）を明記します。Game8の編成サブ（別ビルド）も併記します。アシストには正式名称と形態（アシスト進化／アシスト専用／そのまま／進化形）を付け、その形態を持っていない場合は「進化で用意可」か不足かを表示します。記事に代用候補がない枠だけ、「同シリーズ → 同属性」で手持ちから自動選出します。アシストが不足のときは、指定アシストと覚醒の重なりが多い手持ちを代用候補として出します。Fはフレンド枠で所持不要です。</p>
 </section>
 
 <section>
@@ -167,6 +171,6 @@
   <div class="searchres" id="searchResult"></div>
 </section>
 
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

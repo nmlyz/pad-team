@@ -277,15 +277,27 @@ function subRankItems(box, master, t, wantName){
 }
 
 /* 自動編成: リーダー所持が前提。サブは所持→代用(同シリーズ/同属性)の順で埋める */
-function buildAutoTeam(box, master, t){
+function buildAutoTeam(box, master, t, ownedIds){
   var remaining = new Map();
   box.forEach(function(e, k){ remaining.set(k, e.count); });
+  /* No単位の残数 (アシストの形態別所持判定用)。ownedIds があるときだけ使う */
+  var noRem = null;
+  if(ownedIds){
+    noRem = new Map();
+    Object.keys(ownedIds).forEach(function(k){
+      if(ownedIds[k] > 0) noRem.set(Number(k), ownedIds[k]);
+    });
+  }
+  function takeNo(no){
+    if(noRem && no && (noRem.get(no) || 0) > 0) noRem.set(no, noRem.get(no) - 1);
+  }
   function takeOriginal(wantName){
     var got = findOwned(box, wantName);
     if(!got) return null;
     var key = normalize(got.name);
     if((remaining.get(key) || 0) <= 0) return null;
     remaining.set(key, remaining.get(key) - 1);
+    takeNo(got.no);
     return got;
   }
   function pickSubstitute(wantName){
@@ -296,6 +308,7 @@ function buildAutoTeam(box, master, t){
         var sg = looseResolve(box, sourced[si]);
         if(sg && (remaining.get(normalize(sg.name)) || 0) > 0){
           remaining.set(normalize(sg.name), remaining.get(normalize(sg.name)) - 1);
+          takeNo(sg.no);
           return sg;
         }
       }
@@ -316,6 +329,7 @@ function buildAutoTeam(box, master, t){
       groups[g].sort(function(a,b){ return b.rare - a.rare || b.no - a.no; });
       var pick = groups[g][0];
       remaining.set(normalize(pick.name), remaining.get(normalize(pick.name)) - 1);
+      takeNo(pick.no);
       return pick;
     }
     return null;
@@ -348,23 +362,52 @@ function buildAutoTeam(box, master, t){
   slots.forEach(function(s){ if(s.assigned) usedNames.add(normalize(s.assigned.name)); });
   var assistRemaining = new Map();
   box.forEach(function(e, k){ assistRemaining.set(k, e.count); });
-  function assistPlan(wantName, isFriend){
+  function assistPlan(idx, wantName, isFriend){
     var detail = detailFor(t);
-    var spec = detailList(detail, 'assists', wantName, isFriend ? '助っ人' : null);
-    if(!spec) return null;
-    var specInfo = looseResolve(master.byName, spec);
-    var ownEntry = looseResolve(box, spec);
-    var owned = false;
-    if(ownEntry){
-      var okey = normalize(ownEntry.name);
-      if((assistRemaining.get(okey) || 0) > 0){
+    var key = (detail && detail.slotKeys) ? detail.slotKeys[idx] : null;
+    var sinfo = (key && detail.slotInfo) ? detail.slotInfo[key] : null;
+    var spec = key ? (detail.assists || {})[key]
+                   : detailList(detail, 'assists', wantName, isFriend ? '助っ人' : null);
+    if(!spec && !sinfo) return null;
+    if(!spec) spec = sinfo.assistFormal;
+    var specInfo = (sinfo && sinfo.assistNo && master.byId.get(sinfo.assistNo)) ||
+                   looseResolve(master.byName, spec);
+    var owned = false, groupReady = false, exhausted = false;
+    if(sinfo && noRem){
+      /* 形態 (No) 単位で判定: その形態を持っているか / 同キャラの別形態で進化用意できるか */
+      var ano = sinfo.assistNo;
+      if((noRem.get(ano) || 0) > 0){
         owned = true;
-        assistRemaining.set(okey, assistRemaining.get(okey) - 1);
+        noRem.set(ano, noRem.get(ano) - 1);
+      } else if((ownedIds[ano] || 0) > 0){
+        exhausted = true;
       }
+      if(!owned && !exhausted && sinfo.group){
+        for(var gi=0; gi<sinfo.group.length; gi++){
+          var gno = sinfo.group[gi];
+          if(gno !== ano && (noRem.get(gno) || 0) > 0){
+            groupReady = true;
+            noRem.set(gno, noRem.get(gno) - 1);
+            break;
+          }
+        }
+      }
+    } else {
+      var ownEntry = looseResolve(box, spec);
+      if(ownEntry){
+        var okey = normalize(ownEntry.name);
+        if((assistRemaining.get(okey) || 0) > 0){
+          owned = true;
+          assistRemaining.set(okey, assistRemaining.get(okey) - 1);
+        }
+      }
+      exhausted = !!ownEntry && !owned;
     }
     var plan = {spec:spec, specNo:specInfo ? specInfo.no : null, owned:owned,
-                exhausted:!!ownEntry && !owned, cands:[]};
-    if(!owned && specInfo){
+                groupReady:groupReady, exhausted:exhausted,
+                formal:sinfo ? sinfo.assistFormal : null,
+                form:sinfo ? sinfo.assistForm : null, cands:[]};
+    if(!owned && !groupReady && specInfo){
       var specAwk = {};
       (specInfo.awk || []).forEach(function(x){ specAwk[x] = 1; });
       var pool = [];
@@ -382,8 +425,8 @@ function buildAutoTeam(box, master, t){
     }
     return plan;
   }
-  var assists = slots.map(function(s){ return assistPlan(s.want, false); });
-  var friendAssist = assistPlan(t.members[5], true);
+  var assists = slots.map(function(s, i){ return assistPlan(i, s.want, false); });
+  var friendAssist = assistPlan(5, t.members[5], true);
   return {possible: !!leader, slots:slots, friend:t.members[5], ownCount:ownCount,
           filled:filled, assists:assists, friendAssist:friendAssist};
 }
@@ -520,6 +563,7 @@ if(typeof module !== 'undefined' && module.exports){
 if(typeof document !== 'undefined'){
   var LS_KEY = 'padteam_box_v1';
   var master = null, box = null;
+  var ownedIdsRaw = null, boxFetchedAt = '';
 
   function el(id){ return document.getElementById(id); }
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){
@@ -541,8 +585,10 @@ if(typeof document !== 'undefined'){
     } catch(e) { return null; }
   }
 
-  function applyBox(ownedIds, sourceLabel){
+  function applyBox(ownedIds, sourceLabel, fetchedAt){
     box = buildBox(ownedIds, master);
+    ownedIdsRaw = ownedIds;
+    if(fetchedAt) boxFetchedAt = fetchedAt;
     saveBox(ownedIds);
     var kinds = box.size, total = 0;
     box.forEach(function(e){ total += e.count; });
@@ -578,9 +624,10 @@ if(typeof document !== 'undefined'){
     return '<div class="subrank"><div class="phead">' + esc(wantName) + ' の代用候補（サブ）</div>' + rows + '</div>';
   }
 
-  function unitHtml(t, slotLabel, wantName, assigned, kind, plan, dupFlag){
+  function unitHtml(t, slotLabel, wantName, assigned, kind, plan, dupFlag, sd){
     var detail = detailFor(t);
-    var info = assigned || findMaster(master, wantName) || {name:wantName, attr:7};
+    var info = assigned || (sd && sd.memberNo && master.byId.get(sd.memberNo)) ||
+               findMaster(master, wantName) || {name:wantName, attr:7};
     var tag, cls;
     if(slotLabel === 'F'){ tag = 'フレンド'; cls = ''; }
     else if(kind === 'own'){ tag = '所持'; cls = 'own'; }
@@ -601,11 +648,16 @@ if(typeof document !== 'undefined'){
     }
     h += '<span class="tag">' + esc(tag) + '</span></div>';
     if(mPanel) h += mPanel;
-    var aName = plan ? plan.spec : detailList(detail, 'assists', wantName, slotLabel === 'F' ? '助っ人' : null);
+    var aName = plan ? (plan.formal || plan.spec) : detailList(detail, 'assists', wantName, slotLabel === 'F' ? '助っ人' : null);
     if(aName){
-      var aInfo = findMaster(master, aName);
+      var aInfo = (plan && plan.specNo && master.byId.get(plan.specNo)) || findMaster(master, aName);
       var aOwn = plan ? plan.owned : (box ? !!findOwned(box, aName) : false);
-      var aTag = aOwn ? '所持' : ((plan && plan.exhausted) ? '不足（1体のみ）' : '不足');
+      var aTag = aOwn ? '所持' : ((plan && plan.groupReady) ? '進化で用意可' :
+                 ((plan && plan.exhausted) ? '不足（1体のみ）' : '不足'));
+      var aCls = aOwn ? 'ok' : ((plan && plan.groupReady) ? 'mid' : 'ng');
+      var formLabel = plan && plan.form ? {equip:'アシスト進化', assistonly:'アシスト専用',
+                        base:'そのまま', evo:'進化形'}[plan.form] : null;
+      var formHtml = formLabel ? '<span class="ftag">' + formLabel + '</span>' : '';
       /* アシストの代用: アシストのアイコンをタップで開く (フレンド枠は付け替え不可なので出さない) */
       var canA = !!(plan && !plan.owned && plan.cands.length && slotLabel !== 'F');
       h += '<div class="arow">';
@@ -616,7 +668,8 @@ if(typeof document !== 'undefined'){
       } else {
         h += iconImg(aInfo ? aInfo.no : null) + '<span>アシスト: ' + esc(aName) + '</span>';
       }
-      h += '<span class="atag ' + (aOwn ? 'ok' : 'ng') + '">' + aTag + '</span></div>';
+      h += formHtml;
+      h += '<span class="atag ' + aCls + '">' + aTag + '</span></div>';
       if(canA){
         h += '<div class="arank"><div class="phead">アシストの代用候補</div>' + plan.cands.map(function(e, i){
           return '<div class="srow"><span class="rk">' + (i + 1) + '</span>' + iconImg(e.no) +
@@ -625,8 +678,13 @@ if(typeof document !== 'undefined'){
         }).join('') + '</div>';
       }
     }
-    var sa = detailList(detail, 'superAwakenings', wantName);
+    var sa = (sd && sd.sa) || detailList(detail, 'superAwakenings', wantName);
     if(sa) h += '<div class="sarow">超覚醒: ' + esc(sa) + '</div>';
+    if(sd && sd.latents && sd.latents.length){
+      h += '<div class="latrow">潜在: ' + sd.latents.map(function(L){
+        return esc(L.name) + (L.count > 1 ? '×' + L.count : '');
+      }).join(' / ') + '</div>';
+    }
     return h + '</div>';
   }
 
@@ -653,17 +711,23 @@ if(typeof document !== 'undefined'){
     var results = judge(box, master);
     el('tplList').innerHTML = results.map(function(r){
       var t = r.tpl;
-      var team = buildAutoTeam(box, master, t);
+      var team = buildAutoTeam(box, master, t, ownedIdsRaw);
       var pct = Math.round(r.ok / r.total * 100);
       var head = '<div class="tpl"><div class="tpl-head">' +
         '<span class="rank' + (t.rank === 'SS' ? ' ss' : '') + '">' + t.rank + '</span>' +
         '<span class="tpl-name">' + esc(t.name) + '</span>' +
         '<span class="score' + (r.ok === r.total ? ' full' : '') + '">' + r.ok + '/' + r.total + '</span></div>' +
         '<div class="bar"><i class="' + (r.ok === r.total ? 'full' : '') + '" style="width:' + pct + '%"></i></div>';
+      var detSd = detailFor(t);
+      function slotSd(idx){
+        if(!detSd || !detSd.slotKeys) return null;
+        var k = detSd.slotKeys[idx];
+        return (k && detSd.slotInfo) ? (detSd.slotInfo[k] || null) : null;
+      }
       var units = team.slots.map(function(s, i){
-        return unitHtml(t, s.slot, s.want, s.assigned, s.kind, team.assists ? team.assists[i] : null, s.dup);
+        return unitHtml(t, s.slot, s.want, s.assigned, s.kind, team.assists ? team.assists[i] : null, s.dup, slotSd(i));
       });
-      units.push(unitHtml(t, 'F', team.friend, findMaster(master, team.friend), 'friend', team.friendAssist || null));
+      units.push(unitHtml(t, 'F', team.friend, findMaster(master, team.friend), 'friend', team.friendAssist || null, false, slotSd(5)));
       var body = '<div class="teamlabel">自動編成（L＋サブ4＋F）</div><div class="members">' + units.join('') + '</div>';
       var notes = '';
       if(!team.possible) notes += '<p class="note"><span class="warn">リーダー（' + esc(t.members[0]) + '）が不在</span>のため、この編成は組めません。</p>';
@@ -672,6 +736,10 @@ if(typeof document !== 'undefined'){
       if(r.missing.length){
         notes += '<p class="note">不足： ' + r.missing.map(function(p){
           return esc(p[0]) + '（あと' + p[1] + '）'; }).join('、') + '</p>';
+      }
+      var detB = detailFor(t);
+      if(detB && detB.badges && detB.badges.length){
+        notes += '<p class="note">覚醒バッジ（GameWith）: ' + detB.badges.map(esc).join(' / ') + '</p>';
       }
       r.subs.forEach(function(s){ notes += '<p class="note">' + esc(s) + '</p>'; });
       var detG8 = detailFor(t);
@@ -810,7 +878,7 @@ if(typeof document !== 'undefined'){
         if(!r.ok) throw new Error('nf');
         return r.json();
       }).then(function(bj){
-        applyBox(bj.owned || bj, 'ボックス（' + (bj.fetchedAt || '') + ' 取得）');
+        applyBox(bj.owned || bj, 'ボックス（' + (bj.fetchedAt || '') + ' 取得）', bj.fetchedAt || '');
       }).catch(function(){
         var saved = loadSavedBox();
         if(saved && Object.keys(saved).length) applyBox(saved, '保存済みボックス');
@@ -851,5 +919,42 @@ if(typeof document !== 'undefined'){
     el('idInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doIdConvert(); });
     el('btnFriendSearch').addEventListener('click', doFriendSearch);
     el('friendSearchInput').addEventListener('keydown', function(ev){ if(ev.key === 'Enter') doFriendSearch(); });
+
+    /* データ更新ボタン: サイトに載っている最新データ (box/friends/templates) を読み直す */
+    var btnR = el('btnRefresh');
+    if(btnR) btnR.addEventListener('click', function(){
+      btnR.disabled = true;
+      var note = el('refreshNote');
+      if(note) note.textContent = '更新中…';
+      fetch('data/templates.json', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(tj){
+        Object.keys(TPL_DETAILS).forEach(function(k){ delete TPL_DETAILS[k]; });
+        Object.keys(tj || {}).forEach(function(k){ TPL_DETAILS[k] = tj[k]; });
+      }).catch(function(){}).then(function(){
+        return fetch('data/friends.json', {cache:'no-store'});
+      }).then(function(r){
+        if(!r.ok) throw new Error('nf');
+        return r.json();
+      }).then(function(fj){
+        friendsData = {ownPid: fj.ownPid, friends: fj.friends};
+        el('friendStatus').textContent = 'フレンド情報は ' + (fj.fetchedAt || '') + ' 取得分です';
+        renderFriendList();
+      }).catch(function(){}).then(function(){
+        return fetch('data/box.json', {cache:'no-store'});
+      }).then(function(r){
+        if(!r.ok) throw new Error('nf');
+        return r.json();
+      }).then(function(bj){
+        var fa = bj.fetchedAt || '';
+        if(fa && fa === boxFetchedAt){
+          if(note) note.textContent = '新しいデータはまだありません（現在 ' + fa + ' 取得分を表示中）';
+          renderAll();
+        } else {
+          applyBox(bj.owned || bj, 'ボックス（' + fa + ' 取得）', fa);
+          if(note) note.textContent = '更新しました（' + fa + ' 取得分）';
+        }
+      }).catch(function(){
+        if(note) note.textContent = '更新に失敗しました。通信環境を確認してください';
+      }).then(function(){ btnR.disabled = false; });
+    });
   });
 }
