@@ -575,8 +575,7 @@ if(typeof document !== 'undefined'){
         '<span class="stag ' + (it.owned ? 'ok' : 'ng') + '">' + (it.owned ? '所持' : '不足') + '</span>' +
         '<span class="stag src">' + it.src + '</span></div>';
     }).join('');
-    return '<button type="button" class="subbtn" onclick="this.closest(\'.unit\').classList.toggle(\'open\')">代用候補ランキング ▼</button>' +
-      '<div class="subrank">' + rows + '</div>';
+    return '<div class="subrank"><div class="phead">' + esc(wantName) + ' の代用候補（サブ）</div>' + rows + '</div>';
   }
 
   function unitHtml(t, slotLabel, wantName, assigned, kind, plan, dupFlag){
@@ -587,27 +586,47 @@ if(typeof document !== 'undefined'){
     else if(kind === 'own'){ tag = '所持'; cls = 'own'; }
     else if(kind === 'sub'){ tag = dupFlag ? '代用（1体のみ）' : wantName + 'の代用'; cls = 'subst'; }
     else { tag = dupFlag ? '1体のみ（不足）' : '不足'; cls = 'miss'; }
+    /* サブの代用: そのキャラのアイコン+名前をタップで開く (パネルはキャラ行の直下) */
+    var mPanel = (slotLabel === 'S' && kind !== 'own')
+      ? rankedSubs(t, wantName, assigned ? assigned.name : null) : '';
+    var canM = !!mPanel;
     var h = '<div class="unit ' + cls + '"><div class="urow">' +
-      (slotLabel ? '<span class="slot">' + slotLabel + '</span>' : '') +
-      iconImg(info.no) + '<span>' + esc(info.name) + '</span>' +
-      '<span class="tag">' + esc(tag) + '</span></div>';
+      (slotLabel ? '<span class="slot">' + slotLabel + '</span>' : '');
+    if(canM){
+      h += '<span class="tap" onclick="this.closest(\'.unit\').classList.toggle(\'openM\')">' +
+        iconImg(info.no) + '<span class="mname">' + esc(info.name) + '</span></span>' +
+        '<span class="thint">代用▼</span>';
+    } else {
+      h += iconImg(info.no) + '<span class="mname">' + esc(info.name) + '</span>';
+    }
+    h += '<span class="tag">' + esc(tag) + '</span></div>';
+    if(mPanel) h += mPanel;
     var aName = plan ? plan.spec : detailList(detail, 'assists', wantName, slotLabel === 'F' ? '助っ人' : null);
     if(aName){
       var aInfo = findMaster(master, aName);
       var aOwn = plan ? plan.owned : (box ? !!findOwned(box, aName) : false);
       var aTag = aOwn ? '所持' : ((plan && plan.exhausted) ? '不足（1体のみ）' : '不足');
-      h += '<div class="arow">' + iconImg(aInfo ? aInfo.no : null) +
-        '<span>アシスト: ' + esc(aName) + '</span>' +
-        '<span class="atag ' + (aOwn ? 'ok' : 'ng') + '">' + aTag + '</span></div>';
-      if(plan && !plan.owned && plan.cands.length){
-        h += '<div class="arow"><span>代用候補:</span>' + plan.cands.map(function(e){
-          return '<span class="acand">' + iconImg(e.no) + esc(e.name) + '</span>';
+      /* アシストの代用: アシストのアイコンをタップで開く (フレンド枠は付け替え不可なので出さない) */
+      var canA = !!(plan && !plan.owned && plan.cands.length && slotLabel !== 'F');
+      h += '<div class="arow">';
+      if(canA){
+        h += '<span class="tap" onclick="this.closest(\'.unit\').classList.toggle(\'openA\')">' +
+          iconImg(aInfo ? aInfo.no : null) + '<span>アシスト: ' + esc(aName) + '</span></span>' +
+          '<span class="thint">代用▼</span>';
+      } else {
+        h += iconImg(aInfo ? aInfo.no : null) + '<span>アシスト: ' + esc(aName) + '</span>';
+      }
+      h += '<span class="atag ' + (aOwn ? 'ok' : 'ng') + '">' + aTag + '</span></div>';
+      if(canA){
+        h += '<div class="arank"><div class="phead">アシストの代用候補</div>' + plan.cands.map(function(e, i){
+          return '<div class="srow"><span class="rk">' + (i + 1) + '</span>' + iconImg(e.no) +
+            '<span class="sname">' + esc(e.name) + '</span>' +
+            '<span class="stag ok">所持</span></div>';
         }).join('') + '</div>';
       }
     }
     var sa = detailList(detail, 'superAwakenings', wantName);
     if(sa) h += '<div class="sarow">超覚醒: ' + esc(sa) + '</div>';
-    if(slotLabel === 'S' && kind !== 'own') h += rankedSubs(t, wantName, assigned ? assigned.name : null);
     return h + '</div>';
   }
 
