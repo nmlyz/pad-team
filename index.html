@@ -6,9 +6,10 @@
 <title>パズドラ ボックス＆フレンド</title>
 <style>
   :root{
-    --bg:#101014; --card:#1b1b22; --card2:#23232c; --line:#33333f;
-    --text:#f2f2f5; --sub:#a7a7b5; --accent:#4f8ff7;
-    --ok:#3fb96f; --ng:#e5484d; --sub2:#e8a13a;
+    --bg:#f2f2f2; --card:#ffffff; --card2:#fafafa; --line:#dddddd;
+    --text:#222222; --sub:#666666; --accent:#1f6fd0;
+    --gw:#222222; --orange:#f39800;
+    --ok:#1d9e57; --ng:#d92d20; --sub2:#b97a0f;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   body{margin:0; background:var(--bg); color:var(--text);
@@ -16,69 +17,79 @@
     padding:14px 12px 40px; max-width:760px; margin:0 auto;}
   h1{font-size:19px; margin:2px 0 4px}
   .lead{color:var(--sub); font-size:12.5px; line-height:1.55; margin:0 0 12px}
-  section{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:13px 13px 11px; margin:0 0 12px}
-  section h2{font-size:14.5px; margin:0 0 9px}
+  section{background:var(--card); border:1px solid var(--line); border-radius:8px; padding:0 0 11px; margin:0 0 12px; overflow:hidden}
+  section h2{font-size:14.5px; margin:0 0 10px; background:var(--gw); color:#fff;
+    padding:8px 12px; border-left:6px solid var(--orange)}
+  section .inner{padding:0 13px}
   .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
-  button{background:var(--accent); color:#fff; border:0; border-radius:10px;
-    padding:9px 14px; font-size:13.5px; font-weight:600; cursor:pointer}
+  button{background:var(--orange); color:#fff; border:0; border-radius:6px;
+    padding:9px 14px; font-size:13.5px; font-weight:700; cursor:pointer}
   button:active{opacity:.75}
-  input[type=search],input[type=text]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:0; border-radius:10px; padding:9px; font-size:14px}
-  .status{font-size:13px; color:var(--ok); min-height:18px}
+  input[type=search],input[type=text]{flex:1; min-width:140px; background:#e9e9f2; color:#111; border:1px solid #ccc; border-radius:6px; padding:9px; font-size:14px}
+  .status{font-size:13px; color:var(--ok); min-height:18px; padding:0 13px}
   .status.err{color:var(--ng)}
-  .can{list-style:none; padding:0; margin:0; font-size:13.5px; line-height:1.95}
+  .can{list-style:none; padding:0 13px; margin:0; font-size:13.5px; line-height:1.95}
   .can .ok{color:var(--ok); font-weight:700}
   .can .ng{color:var(--ng); font-weight:700}
   .can .why{color:var(--sub); font-size:12px}
-  .tpl{border-top:1px solid var(--line); padding:11px 0 4px}
+  .tpl{border-top:1px solid var(--line); padding:11px 13px 4px}
   .tpl:first-of-type{border-top:0}
   .tpl-head{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
-  .rank{font-weight:800; font-size:12px; padding:2.5px 8px; border-radius:999px; background:#3a3a28; color:#ffd94d; border:1px solid #6b642f}
-  .rank.ss{background:#2c2f3a; color:#cfd8ea; border-color:#4a5064}
+  .rank{font-weight:800; font-size:12px; padding:2.5px 8px; border-radius:4px; background:#b8860b; color:#fff; border:1px solid #8a6508}
+  .rank.ss{background:#5b6b82; border-color:#43536a}
   .tpl-name{font-weight:700; font-size:15px}
   .score{margin-left:auto; font-weight:800; font-size:15px}
   .score.full{color:var(--ok)}
-  .bar{height:6px; background:var(--card2); border-radius:99px; margin:8px 0 9px; overflow:hidden}
+  .bar{height:6px; background:#e8e8e8; border-radius:99px; margin:8px 0 9px; overflow:hidden}
   .bar>i{display:block; height:100%; background:var(--accent); border-radius:99px}
   .bar>i.full{background:var(--ok)}
-  .members{display:flex; flex-wrap:wrap; gap:6px}
-  .chip{display:inline-flex; align-items:center; gap:5px; background:var(--card2); border:1px solid var(--line);
+  .members{display:grid; grid-template-columns:repeat(auto-fill,minmax(158px,1fr)); gap:8px}
+  .chip{display:inline-flex; align-items:center; gap:5px; background:#fff; border:1px solid var(--line);
     border-radius:999px; padding:4px 9px 4px 6px; font-size:12.5px; line-height:1.3}
   .chip .dot{width:9px; height:9px; border-radius:50%; flex:none}
-  .chip.own{border-color:#2c5c40}
+  .chip.own{border-color:#8fd0ab}
   .chip.miss{opacity:.62; border-style:dashed}
-  .chip.subst{border-color:#7a5a22}
-  .chip .tag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#33333f; color:var(--sub)}
-  .chip.own .tag{background:#1f4030; color:#7fe0a8}
-  .chip.miss .tag{background:#4a2226; color:#ff9d9d}
-  .chip.subst .tag{background:#4d3a14; color:#ffcf7a}
+  .chip.subst{border-color:#e3c078}
+  .chip .tag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#eeeeee; color:var(--sub)}
+  .chip.own .tag{background:#e2f5ea; color:var(--ok)}
+  .chip.miss .tag{background:#fdecea; color:var(--ng)}
+  .chip.subst .tag{background:#fdf3dd; color:var(--sub2)}
   .chip .slot{font-size:10px; color:var(--sub); font-weight:700}
   .note{color:var(--sub); font-size:12px; line-height:1.6; margin:7px 0 2px}
+  section>.note, .tpl .note{padding:0}
   .note b{color:var(--text)}
   .warn{color:var(--ng); font-weight:700}
-  .leaders{display:flex; flex-wrap:wrap; gap:6px}
+  .leaders{display:flex; flex-wrap:wrap; gap:6px; padding:0 13px}
   .hidden{display:none}
-  .searchres{margin-top:8px; font-size:13px; line-height:1.7}
+  .searchres{margin-top:8px; font-size:13px; line-height:1.7; padding:0 13px}
   .muted{color:var(--sub); font-size:12px}
   .teamlabel{font-size:11.5px; color:var(--sub); font-weight:700; margin:9px 0 5px}
-  .frow{padding:8px 4px; border-top:1px solid var(--line); cursor:pointer; font-size:13.5px}
+  .frow{padding:8px 13px; border-top:1px solid var(--line); cursor:pointer; font-size:13.5px}
   .frow:active{opacity:.7}
-  .icon{width:26px; height:26px; border-radius:6px; flex:none; background:#33333f; vertical-align:middle}
-  .unit{background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:7px 9px; flex:1 1 150px; max-width:240px}
-  .unit.own{border-color:#2c5c40}
+  .icon{width:26px; height:26px; border-radius:6px; flex:none; background:#eeeeee; vertical-align:middle; border:1px solid #e0e0e0}
+  .unit{background:var(--card2); border:1px solid var(--line); border-radius:8px; padding:8px 9px}
+  .unit.own{border-color:#8fd0ab; background:#f4fbf7}
   .unit.miss{border-style:dashed}
-  .unit.subst{border-color:#7a5a22}
-  .urow{display:flex; align-items:center; gap:6px; font-size:12.5px; line-height:1.35}
-  .urow .tag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#33333f; color:var(--sub); margin-left:auto; flex:none}
-  .unit.own .tag{background:#1f4030; color:#7fe0a8}
-  .unit.miss .tag{background:#4a2226; color:#ff9d9d}
-  .unit.subst .tag{background:#4d3a14; color:#ffcf7a}
-  .urow .slot{font-size:10px; color:var(--sub); font-weight:700; flex:none}
-  .arow{display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--sub); margin-top:6px; line-height:1.35}
-  .arow .icon{width:20px; height:20px}
-  .arow .atag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#33333f; color:var(--sub); margin-left:auto; flex:none}
-  .arow .atag.ok{background:#1f4030; color:#7fe0a8}
-  .arow .atag.ng{background:#4a2226; color:#ff9d9d}
-  .sarow{font-size:11px; color:#ffcf7a; margin-top:5px}
+  .unit.subst{border-color:#e3c078; background:#fffdf4}
+  .urow{display:flex; align-items:flex-start; gap:6px; font-size:12.5px; line-height:1.35}
+  .urow .icon{width:40px; height:40px}
+  .urow .tag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#eeeeee; color:var(--sub); margin-left:auto; flex:none}
+  .unit.own .tag{background:#e2f5ea; color:var(--ok)}
+  .unit.miss .tag{background:#fdecea; color:var(--ng)}
+  .unit.subst .tag{background:#fdf3dd; color:var(--sub2)}
+  .urow .slot{font-size:10px; color:#fff; background:#555; font-weight:700; flex:none; border-radius:4px; padding:1px 5px; margin-top:2px}
+  .arow{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; color:var(--sub); margin-top:7px; line-height:1.35; border-top:1px dashed #e2e2e2; padding-top:6px}
+  .arow .icon{width:22px; height:22px}
+  .arow .atag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#eeeeee; color:var(--sub); margin-left:auto; flex:none}
+  .arow .atag.ok{background:#e2f5ea; color:var(--ok)}
+  .arow .atag.ng{background:#fdecea; color:var(--ng)}
+  .acand{display:inline-flex; align-items:center; gap:4px; background:#fff; border:1px solid var(--line); border-radius:99px; padding:2px 8px 2px 3px; font-size:11px; color:var(--text)}
+  .acand .icon{width:18px; height:18px}
+  .sarow{font-size:11px; color:var(--sub2); font-weight:700; margin-top:6px}
+  #friendDetail{padding:0 13px}
+  #friendList .teamlabel{padding:0 13px}
+  #friendDetail .members{display:flex; flex-wrap:wrap; gap:6px}
+  .pad{padding:0 13px}
 </style>
 </head>
 <body>
@@ -100,7 +111,7 @@
 <section>
   <h2>自分のボックス</h2>
   <div class="status" id="boxStatus">読み込み中…</div>
-  <p class="note">新しくしたいときは Muse に「ボックス更新して」と言うだけ。ゲームを開く必要はありません。</p>
+  <p class="note pad">新しくしたいときは Muse に「ボックス更新して」と言うだけ。ゲームを開く必要はありません。</p>
 </section>
 
 <section id="leaderSection" class="hidden">
@@ -111,26 +122,26 @@
 <section id="tplSection" class="hidden">
   <h2>テンプレ判定・自動編成</h2>
   <div id="tplList"></div>
-  <p class="note">代用・アシスト・超覚醒は GameWith のテンプレ記事に載っているものを優先表示します（各テンプレに出典リンク）。記事に代用候補がない枠だけ、「同シリーズ → 同属性」で手持ちから自動選出します。Fはフレンド枠で所持不要です。</p>
+  <p class="note pad">代用・アシスト・超覚醒は GameWith / Game8 のテンプレ記事に載っているものを優先表示します（各テンプレに出典リンク）。記事に代用候補がない枠だけ、「同シリーズ → 同属性」で手持ちから自動選出します。アシストが不足のときは、指定アシストと覚醒の重なりが多い手持ちを代用候補として出します。Fはフレンド枠で所持不要です。</p>
 </section>
 
 <section>
   <h2>フレンド</h2>
   <div class="status" id="friendStatus"></div>
-  <div class="row" style="margin-top:8px"><input type="text" id="friendSearchInput" inputmode="numeric" placeholder="フレンドID / 内部ID / 名前で検索"><button id="btnFriendSearch">表示</button></div>
+  <div class="row pad" style="margin-top:8px"><input type="text" id="friendSearchInput" inputmode="numeric" placeholder="フレンドID / 内部ID / 名前で検索"><button id="btnFriendSearch">表示</button></div>
   <div id="friendDetail"></div>
   <div id="friendList"></div>
 </section>
 
 <section>
   <h2>ID変換</h2>
-  <div class="row"><input type="text" id="idInput" inputmode="numeric" placeholder="9桁のIDを入力"><button id="btnIdConvert">変換</button></div>
+  <div class="row pad"><input type="text" id="idInput" inputmode="numeric" placeholder="9桁のIDを入力"><button id="btnIdConvert">変換</button></div>
   <div class="searchres" id="idResult"></div>
 </section>
 
 <section>
   <h2>モンスター検索</h2>
-  <div class="row"><input type="search" id="searchInput" placeholder="名前で検索（例：マグナード）"><button id="btnSearch">検索</button></div>
+  <div class="row pad"><input type="search" id="searchInput" placeholder="名前で検索（例：マグナード）"><button id="btnSearch">検索</button></div>
   <div class="searchres" id="searchResult"></div>
 </section>
 

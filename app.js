@@ -32,8 +32,69 @@ function normalize(name){
   if(!name) return '';
   var n = String(name).replace(/[【（(].*?[】）)]/g, '');
   for(var i=0;i<STRIP_WORDS.length;i++) n = n.split(STRIP_WORDS[i]).join('');
-  n = n.replace(/[\s　・\/／]/g, '');
+  n = n.replace(/[\s　・\/／]/g, '').split('＆').join('&').split('.').join('');
+  n = n.replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(c){
+    return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+  });
   return n.trim();
+}
+
+/* 出典サイトの略称表記 (ハロウィンロザリン等) を実名に寄せる緩い解決。
+   接頭辞を落として末尾一致で探し、イベント/属性のヒントで絞る */
+var LOOSE_PREFIXES = ['ハロウィン','クリスマス','バレンタイン','水着','学園','花嫁','正月',
+                      '光','闇','火','水','木'];
+function looseResolve(map, wantName){
+  var hit = findInMap(map, wantName);
+  if(hit) return hit;
+  function endsWithPick(core, usedPrefix){
+    if(core.length < 2) return null;
+    var cands = [];
+    map.forEach(function(v, key){
+      if(key.length >= core.length && key.slice(-core.length) === core) cands.push(v);
+    });
+    if(!cands.length) return null;
+    var filt = null;
+    if(usedPrefix === 'ハロウィン') filt = cands.filter(function(v){ return v.name.indexOf('仮装祭') >= 0 || v.name.indexOf('ハロウィン') >= 0; });
+    else if(usedPrefix === '水着') filt = cands.filter(function(v){ return v.name.indexOf('水着') >= 0 || v.name.indexOf('海中') >= 0 || v.name.indexOf('真夏') >= 0 || v.name.indexOf('渚') >= 0; });
+    else if(usedPrefix === '花嫁') filt = cands.filter(function(v){ return v.name.indexOf('花嫁') >= 0; });
+    else if(usedPrefix === '学園') filt = cands.filter(function(v){ return v.name.indexOf('学園') >= 0; });
+    else if(usedPrefix === '正月') filt = cands.filter(function(v){ return v.name.indexOf('正月') >= 0; });
+    else if(usedPrefix && '光闇火水木'.indexOf(usedPrefix) >= 0){
+      var am = {'火':1,'水':2,'木':3,'光':4,'闇':5};
+      filt = cands.filter(function(v){ return v.attr === am[usedPrefix]; });
+    }
+    if(filt && filt.length) cands = filt;
+    cands.sort(function(x, y){ return y.rare - x.rare || y.no - x.no; });
+    return cands[0];
+  }
+  var w = normalize(wantName);
+  var direct = endsWithPick(w, '');
+  if(direct) return direct;
+  /* ペア表記 (A&B / AX B): 先頭要素を含み末尾要素で終わる名前 */
+  var parts = w.split('&');
+  if(parts.length === 2 && parts[0].length >= 2 && parts[1].length >= 2){
+    var pc = [];
+    map.forEach(function(v, key){
+      if(key.indexOf(parts[0]) >= 0 &&
+         key.slice(-parts[1].length) === parts[1]) pc.push(v);
+    });
+    if(pc.length){
+      pc.sort(function(x, y){ return y.rare - x.rare || y.no - x.no; });
+      return pc[0];
+    }
+  }
+  var core = w, usedPrefix = '', changed = true;
+  while(changed){
+    changed = false;
+    for(var i=0;i<LOOSE_PREFIXES.length;i++){
+      var p = LOOSE_PREFIXES[i];
+      if(core.indexOf(p) === 0 && core.length - p.length >= 2){
+        usedPrefix = p; core = core.slice(p.length); changed = true; break;
+      }
+    }
+  }
+  if(core === w) return null;
+  return endsWithPick(core, usedPrefix);
 }
 
 /* cards.json -> master {byId:Map, byName:Map(normalized->info)} */
@@ -41,7 +102,7 @@ function buildMaster(data){
   var byId = new Map(), byName = new Map();
   data.cards.forEach(function(c){
     var info = {no:c[0], name:c[1], attr:c[2], subAttr:c[3],
-                series:data.series[c[4]] || '', rare:c[5]};
+                series:data.series[c[4]] || '', rare:c[5], awk:c[6] || []};
     byId.set(info.no, info);
     var key = normalize(info.name);
     if(!byName.has(key)) byName.set(key, info);
@@ -60,7 +121,8 @@ function buildBox(ownedIds, master){
     var key = normalize(info.name);
     if(box.has(key)) box.get(key).count += cnt;
     else box.set(key, {no:info.no, name:info.name, series:info.series,
-                       attr:info.attr, subAttr:info.subAttr, rare:info.rare, count:cnt});
+                       attr:info.attr, subAttr:info.subAttr, rare:info.rare, count:cnt,
+                       awk:info.awk || []});
   });
   return box;
 }
@@ -93,10 +155,17 @@ function iconUrl(no){
 /* テンプレ詳細 (出典サイト準拠): {テンプレ名: {assists, superAwakenings, substitutes, source}} */
 var TPL_DETAILS = {};
 function detailFor(t){ return TPL_DETAILS[t.name] || null; }
-function detailList(detail, kind, memberName){
+function detailList(detail, kind, memberName, preferSuffix){
   if(!detail || !detail[kind]) return null;
   var keys = Object.keys(detail[kind]);
-  for(var i=0;i<keys.length;i++){
+  var i;
+  if(preferSuffix){
+    for(i=0;i<keys.length;i++){
+      if(keys[i].indexOf(preferSuffix) >= 0 &&
+         normalize(keys[i]) === normalize(memberName)) return detail[kind][keys[i]];
+    }
+  }
+  for(i=0;i<keys.length;i++){
     if(normalize(keys[i]) === normalize(memberName)) return detail[kind][keys[i]];
   }
   return null;
@@ -129,7 +198,7 @@ function judge(box, master){
       var sourced = detailList(detail, 'substitutes', name);
       if(sourced && sourced.length){
         var parts = sourced.slice(0, 6).map(function(sn){
-          return sn + (findOwned(box, sn) ? '（所持）' : '');
+          return sn + (looseResolve(box, sn) ? '（所持）' : '');
         });
         subs.push(name + ' の代用（出典サイト）: ' + parts.join(' / '));
         return;
@@ -182,7 +251,7 @@ function buildAutoTeam(box, master, t){
     var sourced = detailList(detail, 'substitutes', wantName);
     if(sourced){
       for(var si=0; si<sourced.length; si++){
-        var sg = findOwned(box, sourced[si]);
+        var sg = looseResolve(box, sourced[si]);
         if(sg && (remaining.get(normalize(sg.name)) || 0) > 0){
           remaining.set(normalize(sg.name), remaining.get(normalize(sg.name)) - 1);
           return sg;
@@ -227,7 +296,38 @@ function buildAutoTeam(box, master, t){
   }
   var ownCount = slots.filter(function(s){ return s.kind === 'own'; }).length;
   var filled = slots.filter(function(s){ return s.kind !== 'none'; }).length;
-  return {possible: !!leader, slots:slots, friend:t.members[5], ownCount:ownCount, filled:filled};
+  /* アシスト: 出典の指定があれば所持判定し、不足なら代用候補 (覚醒の重なり+同属性) を出す */
+  var usedNames = new Set();
+  slots.forEach(function(s){ if(s.assigned) usedNames.add(normalize(s.assigned.name)); });
+  function assistPlan(wantName, isFriend){
+    var detail = detailFor(t);
+    var spec = detailList(detail, 'assists', wantName, isFriend ? '助っ人' : null);
+    if(!spec) return null;
+    var specInfo = looseResolve(master.byName, spec);
+    var own = looseResolve(box, spec);
+    var plan = {spec:spec, specNo:specInfo ? specInfo.no : null, owned:!!own, cands:[]};
+    if(!own && specInfo){
+      var specAwk = {};
+      (specInfo.awk || []).forEach(function(x){ specAwk[x] = 1; });
+      var pool = [];
+      box.forEach(function(e, k){
+        if(usedNames.has(k) || isMaterial(e) || !(e.count > 0)) return;
+        var ov = 0;
+        (e.awk || []).forEach(function(x){ if(specAwk[x]) ov++; });
+        if(ov === 0 && e.attr !== specInfo.attr) return;
+        var score = ov * 10 + (e.attr === specInfo.attr ? 3 : 0) +
+                    Math.min((e.awk || []).length, 9);
+        pool.push({e:e, score:score});
+      });
+      pool.sort(function(a, b){ return b.score - a.score || b.e.rare - a.e.rare; });
+      plan.cands = pool.slice(0, 3).map(function(p){ return p.e; });
+    }
+    return plan;
+  }
+  var assists = slots.map(function(s){ return assistPlan(s.want, false); });
+  var friendAssist = assistPlan(t.members[5], true);
+  return {possible: !!leader, slots:slots, friend:t.members[5], ownCount:ownCount,
+          filled:filled, assists:assists, friendAssist:friendAssist};
 }
 
 /* 取り込み入力のパース: HTML(user_cards) / JSON({no:count}) / user_box形式 / 配列 */
@@ -354,7 +454,8 @@ if(typeof module !== 'undefined' && module.exports){
     parseBoxInput:parseBoxInput, TEMPLATES:TEMPLATES, LEADER_TIERS:LEADER_TIERS,
     toFriendId:toFriendId, toPid:toPid, isIdStr:isIdStr,
     parsePlayerData:parsePlayerData, formatLastLogin:formatLastLogin, ID_PERM:ID_PERM,
-    ICONS:ICONS, TPL_DETAILS:TPL_DETAILS, iconUrl:iconUrl, detailList:detailList};
+    ICONS:ICONS, TPL_DETAILS:TPL_DETAILS, iconUrl:iconUrl, detailList:detailList,
+    looseResolve:looseResolve};
 }
 
 /* ---------------- UI部 (ブラウザのみ) ---------------- */
@@ -404,7 +505,7 @@ if(typeof document !== 'undefined'){
   }
 
   /* テンプレ1枠分: 本体+アシスト+超覚醒 (出典サイトの指定があれば) */
-  function unitHtml(t, slotLabel, wantName, assigned, kind){
+  function unitHtml(t, slotLabel, wantName, assigned, kind, plan){
     var detail = detailFor(t);
     var info = assigned || findMaster(master, wantName) || {name:wantName, attr:7};
     var tag, cls;
@@ -416,13 +517,18 @@ if(typeof document !== 'undefined'){
       (slotLabel ? '<span class="slot">' + slotLabel + '</span>' : '') +
       iconImg(info.no) + '<span>' + esc(info.name) + '</span>' +
       '<span class="tag">' + esc(tag) + '</span></div>';
-    var aName = detailList(detail, 'assists', wantName);
+    var aName = plan ? plan.spec : detailList(detail, 'assists', wantName, slotLabel === 'F' ? '助っ人' : null);
     if(aName){
       var aInfo = findMaster(master, aName);
-      var aOwn = box ? findOwned(box, aName) : null;
+      var aOwn = plan ? plan.owned : (box ? !!findOwned(box, aName) : false);
       h += '<div class="arow">' + iconImg(aInfo ? aInfo.no : null) +
         '<span>アシスト: ' + esc(aName) + '</span>' +
         '<span class="atag ' + (aOwn ? 'ok' : 'ng') + '">' + (aOwn ? '所持' : '不足') + '</span></div>';
+      if(plan && !plan.owned && plan.cands.length){
+        h += '<div class="arow"><span>代用候補:</span>' + plan.cands.map(function(e){
+          return '<span class="acand">' + iconImg(e.no) + esc(e.name) + '</span>';
+        }).join('') + '</div>';
+      }
     }
     var sa = detailList(detail, 'superAwakenings', wantName);
     if(sa) h += '<div class="sarow">超覚醒: ' + esc(sa) + '</div>';
@@ -459,10 +565,10 @@ if(typeof document !== 'undefined'){
         '<span class="tpl-name">' + esc(t.name) + '</span>' +
         '<span class="score' + (r.ok === r.total ? ' full' : '') + '">' + r.ok + '/' + r.total + '</span></div>' +
         '<div class="bar"><i class="' + (r.ok === r.total ? 'full' : '') + '" style="width:' + pct + '%"></i></div>';
-      var units = team.slots.map(function(s){
-        return unitHtml(t, s.slot, s.want, s.assigned, s.kind);
+      var units = team.slots.map(function(s, i){
+        return unitHtml(t, s.slot, s.want, s.assigned, s.kind, team.assists ? team.assists[i] : null);
       });
-      units.push(unitHtml(t, 'F', team.friend, findMaster(master, team.friend), 'friend'));
+      units.push(unitHtml(t, 'F', team.friend, findMaster(master, team.friend), 'friend', team.friendAssist || null));
       var body = '<div class="teamlabel">自動編成（L＋サブ4＋F）</div><div class="members">' + units.join('') + '</div>';
       var notes = '';
       if(!team.possible) notes += '<p class="note"><span class="warn">リーダー（' + esc(t.members[0]) + '）が不在</span>のため、この編成は組めません。</p>';
