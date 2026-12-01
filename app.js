@@ -580,7 +580,12 @@ if(typeof document !== 'undefined'){
       }
       r.subs.forEach(function(s){ notes += '<p class="note">' + esc(s) + '</p>'; });
       var det = detailFor(t);
-      if(det && det.source) notes += '<p class="note">編成・代用・アシストの出典: <a href="' + esc(det.source) + '" target="_blank" rel="noopener" style="color:var(--accent)">GameWith テンプレ記事</a></p>';
+      if(det && (det.source || det.sourceG8)){
+        var links = [];
+        if(det.source) links.push('<a href="' + esc(det.source) + '" target="_blank" rel="noopener" style="color:var(--accent)">GameWith テンプレ記事</a>');
+        if(det.sourceG8) links.push('<a href="' + esc(det.sourceG8) + '" target="_blank" rel="noopener" style="color:var(--accent)">Game8 編成記事</a>');
+        notes += '<p class="note">編成・代用・アシストの出典: ' + links.join(' / ') + '</p>';
+      }
       return head + body + notes + '</div>';
     }).join('');
   }
