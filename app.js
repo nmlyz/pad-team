@@ -80,6 +80,28 @@ function findInMap(map, wantName){
 function findOwned(box, wantName){ return findInMap(box, wantName); }
 function findMaster(master, wantName){ return findInMap(master.byName, wantName); }
 
+/* アイコン画像: 公式サムネイル (dl.padsv) — hash_keys は mno インデックス */
+var ICONS = {};
+function iconUrl(no){
+  if(!no) return '';
+  var mno = no >= 10000 ? no - 100 : no;
+  var h = ICONS[mno];
+  if(!h) return '';
+  return 'https://dl.padsv.gungho.jp/thumbnail/m' + ('0000' + mno).slice(-5) + '_' + h + '.jpg';
+}
+
+/* テンプレ詳細 (出典サイト準拠): {テンプレ名: {assists, superAwakenings, substitutes, source}} */
+var TPL_DETAILS = {};
+function detailFor(t){ return TPL_DETAILS[t.name] || null; }
+function detailList(detail, kind, memberName){
+  if(!detail || !detail[kind]) return null;
+  var keys = Object.keys(detail[kind]);
+  for(var i=0;i<keys.length;i++){
+    if(normalize(keys[i]) === normalize(memberName)) return detail[kind][keys[i]];
+  }
+  return null;
+}
+
 function isMaterial(e){ return e.name.indexOf('希石') >= 0 || e.name.indexOf('たまドラ') >= 0; }
 
 /* pad_team.py judge() の移植: [{ok,total,tpl,missing:[[name,lack]],subs:[text]}] */
@@ -100,9 +122,18 @@ function judge(box, master){
       else { ok += have; missing.push([n, need[n] - have]); }
     });
     var taken = new Set(usedKeys), subs = [];
+    var detail = (typeof TPL_DETAILS !== 'undefined') ? TPL_DETAILS[t.name] : null;
     missing.forEach(function(pair){
       var name = pair[0];
       if(normalize(name) === normalize(t.members[0])) return;
+      var sourced = detailList(detail, 'substitutes', name);
+      if(sourced && sourced.length){
+        var parts = sourced.slice(0, 6).map(function(sn){
+          return sn + (findOwned(box, sn) ? '（所持）' : '');
+        });
+        subs.push(name + ' の代用（出典サイト）: ' + parts.join(' / '));
+        return;
+      }
       var minfo = findMaster(master, name);
       var cands = [];
       if(minfo){
@@ -147,6 +178,17 @@ function buildAutoTeam(box, master, t){
     return got;
   }
   function pickSubstitute(wantName){
+    var detail = detailFor(t);
+    var sourced = detailList(detail, 'substitutes', wantName);
+    if(sourced){
+      for(var si=0; si<sourced.length; si++){
+        var sg = findOwned(box, sourced[si]);
+        if(sg && (remaining.get(normalize(sg.name)) || 0) > 0){
+          remaining.set(normalize(sg.name), remaining.get(normalize(sg.name)) - 1);
+          return sg;
+        }
+      }
+    }
     var minfo = findMaster(master, wantName);
     if(!minfo) return null;
     var pool = [];
@@ -311,7 +353,8 @@ if(typeof module !== 'undefined' && module.exports){
     findOwned:findOwned, findMaster:findMaster, judge:judge, buildAutoTeam:buildAutoTeam,
     parseBoxInput:parseBoxInput, TEMPLATES:TEMPLATES, LEADER_TIERS:LEADER_TIERS,
     toFriendId:toFriendId, toPid:toPid, isIdStr:isIdStr,
-    parsePlayerData:parsePlayerData, formatLastLogin:formatLastLogin, ID_PERM:ID_PERM};
+    parsePlayerData:parsePlayerData, formatLastLogin:formatLastLogin, ID_PERM:ID_PERM,
+    ICONS:ICONS, TPL_DETAILS:TPL_DETAILS, iconUrl:iconUrl, detailList:detailList};
 }
 
 /* ---------------- UI部 (ブラウザのみ) ---------------- */
@@ -348,11 +391,42 @@ if(typeof document !== 'undefined'){
     renderAll();
   }
 
+  function iconImg(no){
+    var u = iconUrl(no);
+    return u ? '<img class="icon" src="' + u + '" loading="lazy" alt="">' : '';
+  }
+
   function chipHtml(entry, tagText, cls, slotLabel){
     var dot = '<span class="dot" style="background:' + ATTR_COLOR[entry.attr] + '"></span>';
     var slot = slotLabel ? '<span class="slot">' + slotLabel + '</span>' : '';
     var tag = tagText ? '<span class="tag">' + esc(tagText) + '</span>' : '';
-    return '<span class="chip ' + cls + '">' + dot + slot + esc(entry.name) + tag + '</span>';
+    return '<span class="chip ' + cls + '">' + dot + slot + iconImg(entry.no) + esc(entry.name) + tag + '</span>';
+  }
+
+  /* テンプレ1枠分: 本体+アシスト+超覚醒 (出典サイトの指定があれば) */
+  function unitHtml(t, slotLabel, wantName, assigned, kind){
+    var detail = detailFor(t);
+    var info = assigned || findMaster(master, wantName) || {name:wantName, attr:7};
+    var tag, cls;
+    if(slotLabel === 'F'){ tag = 'フレンド'; cls = ''; }
+    else if(kind === 'own'){ tag = '所持'; cls = 'own'; }
+    else if(kind === 'sub'){ tag = wantName + 'の代用'; cls = 'subst'; }
+    else { tag = '不足'; cls = 'miss'; }
+    var h = '<div class="unit ' + cls + '"><div class="urow">' +
+      (slotLabel ? '<span class="slot">' + slotLabel + '</span>' : '') +
+      iconImg(info.no) + '<span>' + esc(info.name) + '</span>' +
+      '<span class="tag">' + esc(tag) + '</span></div>';
+    var aName = detailList(detail, 'assists', wantName);
+    if(aName){
+      var aInfo = findMaster(master, aName);
+      var aOwn = box ? findOwned(box, aName) : null;
+      h += '<div class="arow">' + iconImg(aInfo ? aInfo.no : null) +
+        '<span>アシスト: ' + esc(aName) + '</span>' +
+        '<span class="atag ' + (aOwn ? 'ok' : 'ng') + '">' + (aOwn ? '所持' : '不足') + '</span></div>';
+    }
+    var sa = detailList(detail, 'superAwakenings', wantName);
+    if(sa) h += '<div class="sarow">超覚醒: ' + esc(sa) + '</div>';
+    return h + '</div>';
   }
 
   function renderAll(){
@@ -385,15 +459,11 @@ if(typeof document !== 'undefined'){
         '<span class="tpl-name">' + esc(t.name) + '</span>' +
         '<span class="score' + (r.ok === r.total ? ' full' : '') + '">' + r.ok + '/' + r.total + '</span></div>' +
         '<div class="bar"><i class="' + (r.ok === r.total ? 'full' : '') + '" style="width:' + pct + '%"></i></div>';
-      var chips = team.slots.map(function(s){
-        if(s.kind === 'own') return chipHtml(s.assigned, '所持', 'own', s.slot);
-        if(s.kind === 'sub') return chipHtml(s.assigned, s.want + 'の代用', 'subst', s.slot);
-        var minfo = findMaster(master, s.want) || {name:s.want, attr:7};
-        return chipHtml(minfo, '不足', 'miss', s.slot);
+      var units = team.slots.map(function(s){
+        return unitHtml(t, s.slot, s.want, s.assigned, s.kind);
       });
-      var finfo = findMaster(master, team.friend) || {name:team.friend, attr:7};
-      chips.push(chipHtml(finfo, 'フレンド', '', 'F'));
-      var body = '<div class="teamlabel">自動編成（L＋サブ4＋F）</div><div class="members">' + chips.join('') + '</div>';
+      units.push(unitHtml(t, 'F', team.friend, findMaster(master, team.friend), 'friend'));
+      var body = '<div class="teamlabel">自動編成（L＋サブ4＋F）</div><div class="members">' + units.join('') + '</div>';
       var notes = '';
       if(!team.possible) notes += '<p class="note"><span class="warn">リーダー（' + esc(t.members[0]) + '）が不在</span>のため、この編成は組めません。</p>';
       else if(r.ok === r.total) notes += '<p class="note"><b>★ テンプレ通りそのまま組めます</b></p>';
@@ -403,6 +473,8 @@ if(typeof document !== 'undefined'){
           return esc(p[0]) + '（あと' + p[1] + '）'; }).join('、') + '</p>';
       }
       r.subs.forEach(function(s){ notes += '<p class="note">' + esc(s) + '</p>'; });
+      var det = detailFor(t);
+      if(det && det.source) notes += '<p class="note">編成・代用・アシストの出典: <a href="' + esc(det.source) + '" target="_blank" rel="noopener" style="color:var(--accent)">GameWith テンプレ記事</a></p>';
       return head + body + notes + '</div>';
     }).join('');
   }
@@ -453,7 +525,7 @@ if(typeof document !== 'undefined'){
         }
         var label = monsterLabel(L.no, L.lv) +
           (L.assistNo ? '（アシスト: ' + monsterLabel(L.assistNo, L.assistLv) + '）' : '');
-        return chipHtml({name:label, attr:info ? info.attr : 7}, tag, 'own', 'L' + (i + 1));
+        return chipHtml({name:label, no:L.no, attr:info ? info.attr : 7}, tag, 'own', 'L' + (i + 1));
       }).join('');
       html += '</div>';
     }
@@ -516,6 +588,14 @@ if(typeof document !== 'undefined'){
     setStatus('読み込み中…', false);
     fetch('data/cards.json').then(function(r){ return r.json(); }).then(function(data){
       master = buildMaster(data);
+      fetch('data/icons.json').then(function(r){ return r.json(); }).then(function(ic){
+        Object.keys(ic).forEach(function(k){ ICONS[k] = ic[k]; });
+        if(box) renderAll();
+      }).catch(function(){});
+      fetch('data/templates.json').then(function(r){ return r.json(); }).then(function(tj){
+        Object.keys(tj || {}).forEach(function(k){ TPL_DETAILS[k] = tj[k]; });
+        if(box) renderAll();
+      }).catch(function(){});
       fetch('data/box.json').then(function(r){
         if(!r.ok) throw new Error('nf');
         return r.json();
@@ -549,7 +629,7 @@ if(typeof document !== 'undefined'){
       var info = findMaster(master, q);
       if(!info){ out.innerHTML = '<span class="muted">見つかりませんでした</span>'; return; }
       var own = box ? findOwned(box, info.name) : null;
-      out.innerHTML = esc(info.name) + '（No.' + info.no + ' / ' +
+      out.innerHTML = iconImg(info.no) + ' ' + esc(info.name) + '（No.' + info.no + ' / ' +
         ATTR_NAME[info.attr] + (info.subAttr && info.subAttr !== 7 ? '・' + ATTR_NAME[info.subAttr] : '') +
         ' / ' + esc(info.series || 'シリーズなし') + '）' +
         (box ? (own ? ' … <b>所持 x' + own.count + '</b>' : ' … 未所持') : '');

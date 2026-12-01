@@ -62,6 +62,23 @@
   .teamlabel{font-size:11.5px; color:var(--sub); font-weight:700; margin:9px 0 5px}
   .frow{padding:8px 4px; border-top:1px solid var(--line); cursor:pointer; font-size:13.5px}
   .frow:active{opacity:.7}
+  .icon{width:26px; height:26px; border-radius:6px; flex:none; background:#33333f; vertical-align:middle}
+  .unit{background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:7px 9px; flex:1 1 150px; max-width:240px}
+  .unit.own{border-color:#2c5c40}
+  .unit.miss{border-style:dashed}
+  .unit.subst{border-color:#7a5a22}
+  .urow{display:flex; align-items:center; gap:6px; font-size:12.5px; line-height:1.35}
+  .urow .tag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#33333f; color:var(--sub); margin-left:auto; flex:none}
+  .unit.own .tag{background:#1f4030; color:#7fe0a8}
+  .unit.miss .tag{background:#4a2226; color:#ff9d9d}
+  .unit.subst .tag{background:#4d3a14; color:#ffcf7a}
+  .urow .slot{font-size:10px; color:var(--sub); font-weight:700; flex:none}
+  .arow{display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--sub); margin-top:6px; line-height:1.35}
+  .arow .icon{width:20px; height:20px}
+  .arow .atag{font-size:10px; font-weight:700; padding:1px 5px; border-radius:99px; background:#33333f; color:var(--sub); margin-left:auto; flex:none}
+  .arow .atag.ok{background:#1f4030; color:#7fe0a8}
+  .arow .atag.ng{background:#4a2226; color:#ff9d9d}
+  .sarow{font-size:11px; color:#ffcf7a; margin-top:5px}
 </style>
 </head>
 <body>
@@ -94,7 +111,7 @@
 <section id="tplSection" class="hidden">
   <h2>テンプレ判定・自動編成</h2>
   <div id="tplList"></div>
-  <p class="note">代用は「同シリーズ → 同属性」の優先で手持ちから自動選出（レア度が高い順）。スキル内容までは見ていない仮の代用です。Fはフレンド枠で所持不要です。</p>
+  <p class="note">代用・アシスト・超覚醒は GameWith のテンプレ記事に載っているものを優先表示します（各テンプレに出典リンク）。記事に代用候補がない枠だけ、「同シリーズ → 同属性」で手持ちから自動選出します。Fはフレンド枠で所持不要です。</p>
 </section>
 
 <section>
