@@ -235,6 +235,47 @@ function judge(box, master){
   return results;
 }
 
+/* 代用候補ランキングの中身: 出典サイトの代用 (記事の掲載順) → 自動選出 (同シリーズ→同属性) */
+function subRankItems(box, master, t, wantName){
+  var detail = detailFor(t);
+  var items = [], seen = new Set();
+  var sourced = detailList(detail, 'substitutes', wantName) || [];
+  sourced.forEach(function(sn){
+    var key = normalize(sn);
+    if(seen.has(key)) return;
+    seen.add(key);
+    var mi = looseResolve(master.byName, sn);
+    items.push({name:sn, no:mi ? mi.no : null,
+                owned:!!looseResolve(box, sn), src:'GameWith'});
+  });
+  var minfo = findMaster(master, wantName);
+  if(minfo && box){
+    var memberNames = new Set();
+    t.members.forEach(function(mn){
+      var mm = findMaster(master, mn);
+      if(mm) memberNames.add(normalize(mm.name));
+    });
+    var pool = [];
+    box.forEach(function(e, k){
+      if(memberNames.has(k) || isMaterial(e) || seen.has(k)) return;
+      pool.push(e);
+    });
+    var ss = pool.filter(function(e){ return e.series && e.series === minfo.series; });
+    ss.sort(function(a, b){
+      var am = (a.attr !== minfo.attr) ? 1 : 0, bm = (b.attr !== minfo.attr) ? 1 : 0;
+      return am - bm || b.rare - a.rare;
+    });
+    var sa = pool.filter(function(e){
+      return e.attr === minfo.attr && !(e.series && e.series === minfo.series);
+    });
+    sa.sort(function(a, b){ return b.rare - a.rare; });
+    ss.concat(sa).slice(0, 5).forEach(function(e){
+      items.push({name:e.name, no:e.no, owned:true, src:'自動選出'});
+    });
+  }
+  return items;
+}
+
 /* 自動編成: リーダー所持が前提。サブは所持→代用(同シリーズ/同属性)の順で埋める */
 function buildAutoTeam(box, master, t){
   var remaining = new Map();
@@ -287,6 +328,10 @@ function buildAutoTeam(box, master, t){
     var own = takeOriginal(t.members[i]);
     slots.push({slot:'S', want:t.members[i], assigned:own, kind:own ? 'own' : 'none'});
   }
+  /* 1体しかいないキャラを2枠で使う場合: 2枠目に dup フラグ (代用で埋まっても残す) */
+  slots.forEach(function(s){
+    if(s.kind === 'none' && findOwned(box, s.want)) s.dup = true;
+  });
   if(leader){
     for(i=1;i<5;i++){
       if(slots[i].kind === 'none'){
@@ -297,17 +342,29 @@ function buildAutoTeam(box, master, t){
   }
   var ownCount = slots.filter(function(s){ return s.kind === 'own'; }).length;
   var filled = slots.filter(function(s){ return s.kind !== 'none'; }).length;
-  /* アシスト: 出典の指定があれば所持判定し、不足なら代用候補 (覚醒の重なり+同属性) を出す */
+  /* アシスト: 出典の指定があれば所持判定し、不足なら代用候補 (覚醒の重なり+同属性) を出す。
+     同じアシストを複数枠で使う場合は所持数で消費する (1体を2枠に付けられない) */
   var usedNames = new Set();
   slots.forEach(function(s){ if(s.assigned) usedNames.add(normalize(s.assigned.name)); });
+  var assistRemaining = new Map();
+  box.forEach(function(e, k){ assistRemaining.set(k, e.count); });
   function assistPlan(wantName, isFriend){
     var detail = detailFor(t);
     var spec = detailList(detail, 'assists', wantName, isFriend ? '助っ人' : null);
     if(!spec) return null;
     var specInfo = looseResolve(master.byName, spec);
-    var own = looseResolve(box, spec);
-    var plan = {spec:spec, specNo:specInfo ? specInfo.no : null, owned:!!own, cands:[]};
-    if(!own && specInfo){
+    var ownEntry = looseResolve(box, spec);
+    var owned = false;
+    if(ownEntry){
+      var okey = normalize(ownEntry.name);
+      if((assistRemaining.get(okey) || 0) > 0){
+        owned = true;
+        assistRemaining.set(okey, assistRemaining.get(okey) - 1);
+      }
+    }
+    var plan = {spec:spec, specNo:specInfo ? specInfo.no : null, owned:owned,
+                exhausted:!!ownEntry && !owned, cands:[]};
+    if(!owned && specInfo){
       var specAwk = {};
       (specInfo.awk || []).forEach(function(x){ specAwk[x] = 1; });
       var pool = [];
@@ -456,7 +513,7 @@ if(typeof module !== 'undefined' && module.exports){
     toFriendId:toFriendId, toPid:toPid, isIdStr:isIdStr,
     parsePlayerData:parsePlayerData, formatLastLogin:formatLastLogin, ID_PERM:ID_PERM,
     ICONS:ICONS, TPL_DETAILS:TPL_DETAILS, iconUrl:iconUrl, detailList:detailList,
-    looseResolve:looseResolve};
+    looseResolve:looseResolve, subRankItems:subRankItems};
 }
 
 /* ---------------- UI部 (ブラウザのみ) ---------------- */
@@ -506,14 +563,30 @@ if(typeof document !== 'undefined'){
   }
 
   /* テンプレ1枠分: 本体+アシスト+超覚醒 (出典サイトの指定があれば) */
-  function unitHtml(t, slotLabel, wantName, assigned, kind, plan){
+  /* 代用候補ランキング表示: 計算は共有スコープの subRankItems */
+  function rankedSubs(t, wantName, assignedName){
+    var items = subRankItems(box, master, t, wantName);
+    if(!items.length) return '';
+    var rows = items.slice(0, 8).map(function(it, i){
+      var use = assignedName && normalize(it.name) === normalize(assignedName);
+      return '<div class="srow"><span class="rk">' + (i + 1) + '</span>' + iconImg(it.no) +
+        '<span class="sname">' + esc(it.name) + '</span>' +
+        (use ? '<span class="stag use">採用中</span>' : '') +
+        '<span class="stag ' + (it.owned ? 'ok' : 'ng') + '">' + (it.owned ? '所持' : '不足') + '</span>' +
+        '<span class="stag src">' + it.src + '</span></div>';
+    }).join('');
+    return '<button type="button" class="subbtn" onclick="this.closest(\'.unit\').classList.toggle(\'open\')">代用候補ランキング ▼</button>' +
+      '<div class="subrank">' + rows + '</div>';
+  }
+
+  function unitHtml(t, slotLabel, wantName, assigned, kind, plan, dupFlag){
     var detail = detailFor(t);
     var info = assigned || findMaster(master, wantName) || {name:wantName, attr:7};
     var tag, cls;
     if(slotLabel === 'F'){ tag = 'フレンド'; cls = ''; }
     else if(kind === 'own'){ tag = '所持'; cls = 'own'; }
-    else if(kind === 'sub'){ tag = wantName + 'の代用'; cls = 'subst'; }
-    else { tag = '不足'; cls = 'miss'; }
+    else if(kind === 'sub'){ tag = dupFlag ? '代用（1体のみ）' : wantName + 'の代用'; cls = 'subst'; }
+    else { tag = dupFlag ? '1体のみ（不足）' : '不足'; cls = 'miss'; }
     var h = '<div class="unit ' + cls + '"><div class="urow">' +
       (slotLabel ? '<span class="slot">' + slotLabel + '</span>' : '') +
       iconImg(info.no) + '<span>' + esc(info.name) + '</span>' +
@@ -522,9 +595,10 @@ if(typeof document !== 'undefined'){
     if(aName){
       var aInfo = findMaster(master, aName);
       var aOwn = plan ? plan.owned : (box ? !!findOwned(box, aName) : false);
+      var aTag = aOwn ? '所持' : ((plan && plan.exhausted) ? '不足（1体のみ）' : '不足');
       h += '<div class="arow">' + iconImg(aInfo ? aInfo.no : null) +
         '<span>アシスト: ' + esc(aName) + '</span>' +
-        '<span class="atag ' + (aOwn ? 'ok' : 'ng') + '">' + (aOwn ? '所持' : '不足') + '</span></div>';
+        '<span class="atag ' + (aOwn ? 'ok' : 'ng') + '">' + aTag + '</span></div>';
       if(plan && !plan.owned && plan.cands.length){
         h += '<div class="arow"><span>代用候補:</span>' + plan.cands.map(function(e){
           return '<span class="acand">' + iconImg(e.no) + esc(e.name) + '</span>';
@@ -533,6 +607,7 @@ if(typeof document !== 'undefined'){
     }
     var sa = detailList(detail, 'superAwakenings', wantName);
     if(sa) h += '<div class="sarow">超覚醒: ' + esc(sa) + '</div>';
+    if(slotLabel === 'S' && kind !== 'own') h += rankedSubs(t, wantName, assigned ? assigned.name : null);
     return h + '</div>';
   }
 
@@ -567,7 +642,7 @@ if(typeof document !== 'undefined'){
         '<span class="score' + (r.ok === r.total ? ' full' : '') + '">' + r.ok + '/' + r.total + '</span></div>' +
         '<div class="bar"><i class="' + (r.ok === r.total ? 'full' : '') + '" style="width:' + pct + '%"></i></div>';
       var units = team.slots.map(function(s, i){
-        return unitHtml(t, s.slot, s.want, s.assigned, s.kind, team.assists ? team.assists[i] : null);
+        return unitHtml(t, s.slot, s.want, s.assigned, s.kind, team.assists ? team.assists[i] : null, s.dup);
       });
       units.push(unitHtml(t, 'F', team.friend, findMaster(master, team.friend), 'friend', team.friendAssist || null));
       var body = '<div class="teamlabel">自動編成（L＋サブ4＋F）</div><div class="members">' + units.join('') + '</div>';
