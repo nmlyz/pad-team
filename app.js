@@ -200,7 +200,8 @@ function judge(box, master){
         var parts = sourced.slice(0, 6).map(function(sn){
           return sn + (looseResolve(box, sn) ? '（所持）' : '');
         });
-        subs.push(name + ' の代用（出典サイト）: ' + parts.join(' / '));
+        var srcLabel = (detail.subSrc && detail.subSrc[name]) || 'GameWith';
+        subs.push(name + ' の代用（出典: ' + srcLabel + '）: ' + parts.join(' / '));
         return;
       }
       var minfo = findMaster(master, name);
@@ -579,6 +580,10 @@ if(typeof document !== 'undefined'){
           return esc(p[0]) + '（あと' + p[1] + '）'; }).join('、') + '</p>';
       }
       r.subs.forEach(function(s){ notes += '<p class="note">' + esc(s) + '</p>'; });
+      var detG8 = detailFor(t);
+      if(detG8 && detG8.g8subs && detG8.g8subs.length){
+        notes += '<p class="note">Game8の編成サブ（別ビルド）: ' + detG8.g8subs.map(esc).join(' / ') + '</p>';
+      }
       var det = detailFor(t);
       if(det && (det.source || det.sourceG8)){
         var links = [];
