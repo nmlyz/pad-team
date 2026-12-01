@@ -593,7 +593,7 @@ if(typeof document !== 'undefined'){
     var h = '<div class="unit ' + cls + '"><div class="urow">' +
       (slotLabel ? '<span class="slot">' + slotLabel + '</span>' : '');
     if(canM){
-      h += '<span class="tap" onclick="this.closest(\'.unit\').classList.toggle(\'openM\')">' +
+      h += '<span class="tap" onclick="var u=this.closest(\'.unit\');u.classList.toggle(\'openM\');u.classList.toggle(\'open\')">' +
         iconImg(info.no) + '<span class="mname">' + esc(info.name) + '</span></span>' +
         '<span class="thint">代用▼</span>';
     } else {
@@ -796,17 +796,17 @@ if(typeof document !== 'undefined'){
 
   document.addEventListener('DOMContentLoaded', function(){
     setStatus('読み込み中…', false);
-    fetch('data/cards.json').then(function(r){ return r.json(); }).then(function(data){
+    fetch('data/cards.json', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(data){
       master = buildMaster(data);
-      fetch('data/icons.json').then(function(r){ return r.json(); }).then(function(ic){
+      fetch('data/icons.json', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(ic){
         Object.keys(ic).forEach(function(k){ ICONS[k] = ic[k]; });
         if(box) renderAll();
       }).catch(function(){});
-      fetch('data/templates.json').then(function(r){ return r.json(); }).then(function(tj){
+      fetch('data/templates.json', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(tj){
         Object.keys(tj || {}).forEach(function(k){ TPL_DETAILS[k] = tj[k]; });
         if(box) renderAll();
       }).catch(function(){});
-      fetch('data/box.json').then(function(r){
+      fetch('data/box.json', {cache:'no-store'}).then(function(r){
         if(!r.ok) throw new Error('nf');
         return r.json();
       }).then(function(bj){
@@ -816,7 +816,7 @@ if(typeof document !== 'undefined'){
         if(saved && Object.keys(saved).length) applyBox(saved, '保存済みボックス');
         else setStatus('ボックスデータがまだありません。', true);
       });
-      fetch('data/friends.json').then(function(r){
+      fetch('data/friends.json', {cache:'no-store'}).then(function(r){
         if(!r.ok) throw new Error('nf');
         return r.json();
       }).then(function(fj){
